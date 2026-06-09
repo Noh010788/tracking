@@ -1,0 +1,42 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: issue-tracker-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: issue_tracker
+      POSTGRES_USER: issuetracker
+      POSTGRES_PASSWORD: issuetracker_pw
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U issuetracker -d issue_tracker"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  issue-tracker:
+    build: .
+    container_name: issue-tracker
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "3005:3005"
+    environment:
+      - PORT=3005
+      - NODE_ENV=production
+      - DATABASE_URL=postgres://issuetracker:issuetracker_pw@db:5432/issue_tracker
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+      - TELEGRAM_EDIT_DEBOUNCE_SEC=${TELEGRAM_EDIT_DEBOUNCE_SEC:-30}
+    volumes:
+      # data.json kept (read once for the initial migration; no longer written to)
+      - ./data.json:/app/data.json
+      - ./uploads:/app/uploads
+      # frontend served live — ແກ້ index.html ແລ້ວ refresh ໄດ້ເລີຍ ບໍ່ຕ້ອງ rebuild
+      - ./public:/app/public
+
+volumes:
+  pgdata:
