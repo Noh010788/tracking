@@ -23,6 +23,14 @@ router.delete('/issues/:tab/:id/images/:filename', controller.deleteIssueImage);
 
 router.post('/import/:tab', xlsUpload.single('file'), controller.importIssues);
 
+router.get('/approvals', controller.listApprovals);
+router.post('/approvals', controller.createApproval);
+router.put('/approvals/:id', controller.updateApproval);
+router.delete('/approvals/:id', controller.deleteApproval);
+router.put('/approvals/:id/crc', controller.markApprovalCrc);
+router.put('/approvals/:id/approve', controller.approveApproval);
+router.put('/approvals/:id/reject', controller.rejectApproval);
+
 router.post('/auth/login', controller.login);
 router.get('/auth/session', controller.getSession);
 router.post('/auth/logout', controller.logout);

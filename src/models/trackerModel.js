@@ -79,12 +79,13 @@ function rowToApi(r) {
     fixedBy: r.fixed_by,
     remark: r.remark,
     images: r.images || [],
+    approvalLocked: !!r.approval_locked,
   };
 }
 
 function safeUser(u) {
   const { password, ...rest } = u;
-  return { ...rest, companies: u.companies || [], hasPassword: !!password };
+  return { ...rest, companies: u.companies || [], approvalRoles: u.approval_roles || u.approvalRoles || {}, hasPassword: !!password };
 }
 
 const SCHEMA = `
@@ -106,7 +107,26 @@ CREATE TABLE IF NOT EXISTS users (
   role TEXT DEFAULT 'viewer',
   password TEXT DEFAULT '',
   tabs JSONB NOT NULL DEFAULT '{}',
-  companies JSONB NOT NULL DEFAULT '[]'
+  companies JSONB NOT NULL DEFAULT '[]',
+  approval_roles JSONB NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS approval_requests (
+  id SERIAL PRIMARY KEY,
+  company TEXT NOT NULL DEFAULT '',
+  tab TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'Submit',
+  submit_date TEXT DEFAULT '',
+  crc_date TEXT DEFAULT '',
+  approves_date TEXT DEFAULT '',
+  crc_by TEXT DEFAULT '',
+  approves_by TEXT DEFAULT '',
+  reject_reason TEXT DEFAULT '',
+  rejected_by TEXT DEFAULT '',
+  rejected_date TEXT DEFAULT '',
+  issue JSONB NOT NULL DEFAULT '{}',
+  tracker_issue_id INT,
+  created_by TEXT DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE TABLE IF NOT EXISTS issues (
   pk BIGSERIAL PRIMARY KEY,
@@ -119,6 +139,7 @@ CREATE TABLE IF NOT EXISTS issues (
   category TEXT DEFAULT '', requester TEXT DEFAULT '',
   dev_by TEXT DEFAULT '', fixed_by TEXT DEFAULT '', remark TEXT DEFAULT '',
   images JSONB NOT NULL DEFAULT '[]',
+  approval_locked BOOLEAN NOT NULL DEFAULT FALSE,
   UNIQUE(tab, id)
 );
 CREATE INDEX IF NOT EXISTS idx_issues_tab ON issues(tab);
@@ -239,6 +260,7 @@ async function initDb() {
   await pool.query("ALTER TABLE issues ADD COLUMN IF NOT EXISTS category TEXT DEFAULT ''");
   await pool.query("ALTER TABLE issues ADD COLUMN IF NOT EXISTS requester TEXT DEFAULT ''");
   await pool.query("ALTER TABLE issues ADD COLUMN IF NOT EXISTS company TEXT DEFAULT ''");
+  await pool.query("ALTER TABLE issues ADD COLUMN IF NOT EXISTS approval_locked BOOLEAN NOT NULL DEFAULT FALSE");
   await pool.query('ALTER TABLE issues DROP CONSTRAINT IF EXISTS issues_tab_id_key');
   await pool.query(`
     DO $$
@@ -251,6 +273,32 @@ async function initDb() {
     END $$;
   `);
   await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS companies JSONB NOT NULL DEFAULT '[]'");
+  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS approval_roles JSONB NOT NULL DEFAULT '{}'");
+  await pool.query("ALTER TABLE approval_requests ADD COLUMN IF NOT EXISTS crc_by TEXT DEFAULT ''");
+  await pool.query("ALTER TABLE approval_requests ADD COLUMN IF NOT EXISTS approves_by TEXT DEFAULT ''");
+  await pool.query("ALTER TABLE approval_requests ADD COLUMN IF NOT EXISTS reject_reason TEXT DEFAULT ''");
+  await pool.query("ALTER TABLE approval_requests ADD COLUMN IF NOT EXISTS rejected_by TEXT DEFAULT ''");
+  await pool.query("ALTER TABLE approval_requests ADD COLUMN IF NOT EXISTS rejected_date TEXT DEFAULT ''");
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS approval_requests (
+      id SERIAL PRIMARY KEY,
+      company TEXT NOT NULL DEFAULT '',
+      tab TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'Submit',
+      submit_date TEXT DEFAULT '',
+      crc_date TEXT DEFAULT '',
+      approves_date TEXT DEFAULT '',
+      crc_by TEXT DEFAULT '',
+      approves_by TEXT DEFAULT '',
+      reject_reason TEXT DEFAULT '',
+      rejected_by TEXT DEFAULT '',
+      rejected_date TEXT DEFAULT '',
+      issue JSONB NOT NULL DEFAULT '{}',
+      tracker_issue_id INT,
+      created_by TEXT DEFAULT '',
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
 
   const { rows } = await pool.query('SELECT COUNT(*)::int AS n FROM tabs');
   if (rows[0].n === 0) {
@@ -321,7 +369,7 @@ async function getAggregateData() {
     issues[key].push(rowToApi(r));
   });
 
-  const users = (await pool.query('SELECT id,name,email,role,password,tabs,companies FROM users ORDER BY id')).rows.map(safeUser);
+  const users = (await pool.query('SELECT id,name,email,role,password,tabs,companies,approval_roles FROM users ORDER BY id')).rows.map(safeUser);
   return { tabs, tabMeta, options: { parts, priorities, statuses, categories, companies }, issues, users };
 }
 

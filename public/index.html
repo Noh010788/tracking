@@ -103,6 +103,8 @@ tr:hover td{background:#fafaf8}
 .badge-pill:hover{filter:brightness(.93)}
 .part-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600;cursor:pointer;border:none;outline:none;font-family:inherit;-webkit-appearance:none;appearance:none}
 .part-pill:hover{filter:brightness(.93)}
+.badge-pill:disabled,.part-pill:disabled{cursor:default;opacity:1}
+.badge-pill:disabled:hover,.part-pill:disabled:hover{filter:none}
 
 /* Editable */
 .ed{min-height:18px;outline:none;border-radius:4px;padding:1px 2px;line-height:1.6;cursor:text}
@@ -216,11 +218,41 @@ tr:hover td{background:#fafaf8}
 .dropzone input[type=file]{display:none}
 
 .toast{position:fixed;bottom:1.5rem;right:1.5rem;background:var(--text);color:#fff;padding:10px 16px;border-radius:8px;font-size:12px;z-index:999;display:none}
+.view-hidden{display:none!important}
+.app-shell.locked{display:none}
+.login-page{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg)}
+.login-card{width:min(420px,100%);background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:28px;box-shadow:0 18px 50px rgba(0,0,0,.08)}
+.login-title{font-size:22px;font-weight:700;margin-bottom:6px}
+.login-desc{font-size:12px;color:var(--text2);margin-bottom:20px}
+.login-error{font-size:12px;color:#b91c1c;min-height:18px;margin-top:8px}
+.page-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:1rem}
+.page-title{font-size:16px;font-weight:700;display:flex;align-items:center;gap:8px}
+.approval-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.approval-step{display:inline-flex;align-items:center;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:700}
+.approval-step.submit{background:var(--c-pending-bg);color:var(--c-pending)}
+.approval-step.crc{background:var(--c-inprog-bg);color:var(--c-inprog)}
+.approval-step.approves{background:var(--c-done-bg);color:var(--c-done)}
+.approval-step.rejected{background:#FEE2E2;color:#991B1B}
+.approval-muted{font-size:11px;color:var(--text3)}
+.approval-role-row{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+.approval-role-row label{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text2);cursor:pointer}
 @media(max-width:860px){.stats-outer{grid-template-columns:1fr}.g2,.g3{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 
+<div class="login-page" id="loginPage">
+  <div class="login-card">
+    <div class="login-title">Issue Tracker Login</div>
+    <div class="login-desc">ກະລຸນາ login ກ່ອນເຂົ້າໃຊ້ລະບົບ</div>
+    <div class="fr"><label>Username</label><input type="text" id="login-user" placeholder="admin / email / name" autocomplete="username"></div>
+    <div class="fr"><label>Password</label><input type="password" id="login-pass" placeholder="••••••" autocomplete="current-password" onkeydown="if(event.key==='Enter')submitLoginPage()"></div>
+    <div class="login-error" id="loginError"></div>
+    <button class="btn btn-primary" style="width:100%;justify-content:center;margin-top:10px" onclick="submitLoginPage()">Login</button>
+  </div>
+</div>
+
+<div id="appShell" class="app-shell locked">
 <div class="topbar">
   <div class="logo">CENTRALIZE <span>·</span> RETAIL &nbsp;<span style="opacity:.35">|</span>&nbsp; Issue Tracker</div>
   <div class="topbar-right">
@@ -230,6 +262,7 @@ tr:hover td{background:#fafaf8}
       <button class="lbtn" onclick="setLang('la')" id="lbLA">LA</button>
     </div>
     <button class="tbtn" onclick="openDashboard()">📊 Dashboard</button>
+    <button class="tbtn" onclick="openApprovalPage()">✓ Approval</button>
     <button class="tbtn" onclick="requireAuth('create',openImport)">⬆ Import</button>
     <button class="tbtn" onclick="exportDashboardExcel()">⬇ Export Excel</button>
     <button class="tbtn" onclick="openSettings()">⚙ Options</button>
@@ -249,7 +282,7 @@ tr:hover td{background:#fafaf8}
 
 <div class="main-tabs" id="mainTabs"></div>
 
-<div class="content">
+<div class="content" id="trackerView">
   <div class="stats-outer" id="statsOuter"></div>
 
   <!-- Main toolbar -->
@@ -304,6 +337,35 @@ tr:hover td{background:#fafaf8}
   </div>
 
   <div class="tbl-wrap"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+</div>
+
+<div class="content view-hidden" id="approvalView">
+  <div class="page-head">
+    <div class="page-title">✓ Approval Process</div>
+    <div class="approval-actions">
+      <button class="btn" onclick="openTrackerPage()">↩ Issue Tracker</button>
+      <button class="btn btn-primary" onclick="openApprovalSubmitModal()">+ Submit Approval</button>
+    </div>
+  </div>
+  <div class="stats-outer">
+    <div class="stats-card">
+      <div class="sc-title">Mandatory Process</div>
+      <div class="stats-row s3">
+        <div class="stat-item" style="background:var(--c-pending-bg)"><div class="stat-num" style="color:var(--c-pending)">1</div><div class="stat-lbl" style="color:var(--c-pending)">Submit</div></div>
+        <div class="stat-item" style="background:var(--c-inprog-bg)"><div class="stat-num" style="color:var(--c-inprog)">2</div><div class="stat-lbl" style="color:var(--c-inprog)">CRC</div></div>
+        <div class="stat-item" style="background:var(--c-done-bg)"><div class="stat-num" style="color:var(--c-done)">3</div><div class="stat-lbl" style="color:var(--c-done)">Approves</div></div>
+      </div>
+    </div>
+    <div class="stats-card">
+      <div class="sc-title">Summary</div>
+      <div class="stats-row s3" id="approvalStats"></div>
+    </div>
+  </div>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>No</th><th>Company</th><th>Tab</th><th>Status</th><th>Submit Date</th><th>CRC Date</th><th>CRC By</th><th>Approves Date</th><th>Approves By</th><th>Reason</th><th>Issue (EN)</th><th>Requester</th><th>Tracker</th><th style="width:210px"></th></tr></thead>
+    <tbody id="approvalBody"></tbody>
+  </table></div>
+</div>
 </div>
 
 <!-- Auth Modal -->
@@ -385,6 +447,85 @@ tr:hover td{background:#fafaf8}
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:1rem">
       <button class="btn btn-ghost" onclick="closeModal('issueModal')">ຍົກເລີກ</button>
       <button class="btn btn-primary" onclick="saveIssue()">ບັນທຶກ</button>
+    </div>
+  </div>
+</div>
+
+<!-- Approval Submit Modal -->
+<div class="modal-overlay" id="approvalModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">Submit to CRC</div>
+      <button class="modal-close" onclick="closeModal('approvalModal')">✕</button>
+    </div>
+    <div class="g3">
+      <div class="fr"><label>Company</label><select id="ap-company"></select></div>
+      <div class="fr"><label>Part</label><select id="ap-part"></select></div>
+      <div class="fr"><label>Priority</label><select id="ap-priority"></select></div>
+    </div>
+    <div class="g3">
+      <div class="fr"><label>Status</label><select id="ap-status"></select></div>
+      <div class="fr"><label>Category</label><select id="ap-category"></select></div>
+    </div>
+    <div class="fr"><label>Issue (EN)</label><textarea id="ap-issueEN" placeholder="English..."></textarea></div>
+    <div class="fr"><label>Issue (TH)</label><textarea id="ap-issueTH" placeholder="ภาษาไทย..."></textarea></div>
+    <div class="fr"><label>Issue (LA)</label><textarea id="ap-issueLA" placeholder="ພາສາລາວ..."></textarea></div>
+    <div class="g3">
+      <div class="fr"><label>Start Date (dd/mm/yyyy)</label>
+        <div style="position:relative;display:flex;align-items:center">
+          <input type="text" id="ap-start" class="date-modal-input" placeholder="dd/mm/yyyy" maxlength="10" oninput="formatDateInput(this)" autocomplete="off">
+          <span class="cal-icon" style="right:8px" onclick="openCalPicker('ap-start')">📅</span>
+          <input type="date" id="ap-start_cal" style="position:absolute;top:0;left:0;opacity:0;pointer-events:none;width:0;height:0" onchange="syncCalToText('ap-start')">
+        </div>
+      </div>
+      <div class="fr"><label>End Date (dd/mm/yyyy)</label>
+        <div style="position:relative;display:flex;align-items:center">
+          <input type="text" id="ap-end" class="date-modal-input" placeholder="dd/mm/yyyy" maxlength="10" oninput="formatDateInput(this)" autocomplete="off">
+          <span class="cal-icon" style="right:8px" onclick="openCalPicker('ap-end')">📅</span>
+          <input type="date" id="ap-end_cal" style="position:absolute;top:0;left:0;opacity:0;pointer-events:none;width:0;height:0" onchange="syncCalToText('ap-end')">
+        </div>
+      </div>
+      <div class="fr"><label>Done Date (dd/mm/yyyy)</label>
+        <div style="position:relative;display:flex;align-items:center">
+          <input type="text" id="ap-doneDate" class="date-modal-input" placeholder="dd/mm/yyyy" maxlength="10" oninput="formatDateInput(this)" autocomplete="off">
+          <span class="cal-icon" style="right:8px" onclick="openCalPicker('ap-doneDate')">📅</span>
+          <input type="date" id="ap-doneDate_cal" style="position:absolute;top:0;left:0;opacity:0;pointer-events:none;width:0;height:0" onchange="syncCalToText('ap-doneDate')">
+        </div>
+      </div>
+    </div>
+    <div class="g2">
+      <div class="fr"><label>Test Date (dd/mm/yyyy)</label>
+        <div style="position:relative;display:flex;align-items:center">
+          <input type="text" id="ap-testDate" class="date-modal-input" placeholder="dd/mm/yyyy" maxlength="10" oninput="formatDateInput(this)" autocomplete="off">
+          <span class="cal-icon" style="right:8px" onclick="openCalPicker('ap-testDate')">📅</span>
+          <input type="date" id="ap-testDate_cal" style="position:absolute;top:0;left:0;opacity:0;pointer-events:none;width:0;height:0" onchange="syncCalToText('ap-testDate')">
+        </div>
+      </div>
+    </div>
+    <div class="g3">
+      <div class="fr"><label>Requester</label><input type="text" id="ap-requester" placeholder="ຜູ້ຮ້ອງຂໍ" readonly></div>
+      <div class="fr"><label>Dev By</label><input type="text" id="ap-devBy" placeholder="ຊື່ຜູ້ພັດທະນາ"></div>
+      <div class="fr"><label>Fixed By</label><input type="text" id="ap-fixedBy" placeholder="ຊື່ຜູ້ແກ້ໄຂ"></div>
+    </div>
+    <div class="fr"><label>Remark</label><input type="text" id="ap-remark" placeholder="ໝາຍເຫດ..."></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:1rem">
+      <button class="btn btn-ghost" onclick="closeModal('approvalModal')">ຍົກເລີກ</button>
+      <button class="btn btn-primary" onclick="submitApproval()">Submit</button>
+    </div>
+  </div>
+</div>
+
+<!-- Approval Reject Modal -->
+<div class="modal-overlay" id="rejectApprovalModal">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <div class="modal-title">Reject Approval</div>
+      <button class="modal-close" onclick="closeModal('rejectApprovalModal')">✕</button>
+    </div>
+    <div class="fr"><label>Reason</label><textarea id="rejectReason" placeholder="ເຫດຜົນ..."></textarea></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:1rem">
+      <button class="btn btn-ghost" onclick="closeModal('rejectApprovalModal')">ຍົກເລີກ</button>
+      <button class="btn btn-danger" onclick="rejectApproval()">Reject</button>
     </div>
   </div>
 </div>
@@ -490,6 +631,12 @@ tr:hover td{background:#fafaf8}
         <thead><tr><th>Company</th><th>Visible</th></tr></thead>
         <tbody id="companyPermBody"></tbody>
       </table></div>
+      <div class="sec">Approval Permissions</div>
+      <div class="approval-role-row">
+        <label><input type="checkbox" id="ar_submitter"> Submitter</label>
+        <label><input type="checkbox" id="ar_crc"> CRC</label>
+        <label><input type="checkbox" id="ar_approver"> Approver</label>
+      </div>
       <div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end">
         <button class="btn btn-ghost btn-sm" onclick="cancelUserForm()">ຍົກເລີກ</button>
         <button class="btn btn-primary btn-sm" onclick="saveUser()">ບັນທຶກ User</button>
@@ -549,8 +696,8 @@ tr:hover td{background:#fafaf8}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 // ── Colour maps ───────────────────────────────────────────────────────────────
-const ST_BG={PENDING:'var(--c-pending-bg)','IN PROGRESS':'var(--c-inprog-bg)',DONE:'var(--c-done-bg)',CANCELLED:'var(--c-cancelled-bg)'};
-const ST_C ={PENDING:'var(--c-pending)',   'IN PROGRESS':'var(--c-inprog)',   DONE:'var(--c-done)',   CANCELLED:'var(--c-cancelled)'};
+const ST_BG={PENDING:'var(--c-pending-bg)','IN PROGRESS':'var(--c-inprog-bg)',DONE:'var(--c-done-bg)',CANCELLED:'var(--c-cancelled-bg)',Rejected:'#FEE2E2'};
+const ST_C ={PENDING:'var(--c-pending)',   'IN PROGRESS':'var(--c-inprog)',   DONE:'var(--c-done)',   CANCELLED:'var(--c-cancelled)',Rejected:'#991B1B'};
 const PR_BG={Urgent:'var(--c-urgent-bg)',Normal:'var(--c-normal-bg)',Low:'var(--c-low-bg)'};
 const PR_C ={Urgent:'var(--c-urgent)',    Normal:'var(--c-normal)',    Low:'var(--c-low)'};
 const PART_COLS=[['#E6F1FB','#185FA5'],['#EEEDFE','#534AB7'],['#FAEEDA','#854F0B'],['#E1F5EE','#0F6E56'],['#FBEAF0','#993556'],['#FAC775','#633806'],['#f0ebff','#5b34b0'],['#e0f5f7','#0e6670'],['#e1f5ea','#1a6b3c'],['#fff0e5','#7a3000'],['#fce4ec','#880e4f'],['#e8eaf6','#283593']];
@@ -650,6 +797,7 @@ function handleCompanyFilterChange(){
   currentTab='';
   renderTabs();
   renderTable();
+  if(!document.getElementById('approvalView')?.classList.contains('view-hidden'))loadApprovals();
   if(document.getElementById('dashboardModal')?.classList.contains('open'))openDashboard();
 }
 function exportDashboardExcel(){
@@ -657,12 +805,47 @@ function exportDashboardExcel(){
   const url=company?`/api/export/dashboard.xlsx?company=${encodeURIComponent(company)}`:'/api/export/dashboard.xlsx';
   window.location.href=url;
 }
+function canApproval(step){
+  if(currentUser&&currentUser.role==='admin'&&step!=='approver')return true;
+  return isFullAccess()||!!(currentUser&&currentUser.approvalRoles&&currentUser.approvalRoles[step]);
+}
+function requireApproval(step,cb){
+  if(canApproval(step)){cb();return;}
+  if(!currentUser){showAuthModal('Approval Login','ກະລຸນາ login ກ່ອນໃຊ້ Approval',()=>{if(canApproval(step))cb();else toast('⚠ ບໍ່ມີສິດ Approval');});return;}
+  toast('⚠ ບໍ່ມີສິດ Approval');
+}
+function openApprovalPage(){
+  document.getElementById('trackerView').classList.add('view-hidden');
+  document.getElementById('mainTabs').style.display='none';
+  document.getElementById('approvalView').classList.remove('view-hidden');
+  loadApprovals();
+}
+function openTrackerPage(){
+  document.getElementById('approvalView').classList.add('view-hidden');
+  document.getElementById('mainTabs').style.display='';
+  document.getElementById('trackerView').classList.remove('view-hidden');
+  renderTabs();renderTable();
+}
 // if currentTab is no longer visible to this user, fall back to the first visible tab
 function ensureTab(){ const v=visibleTabs(); if(!v.includes(currentTab)) currentTab=v[0]||''; }
 // admin-only screens (Users / Options) — master admin only
 function isAdminUser(){ return isFullAccess(); }
 
-function handleAuthBtn(){currentUser?logout():showAuthModal('ເຂົ້າສູ່ລະບົບ','ໃສ່ Email/ຊື່ + Password (admin ໃຊ້ username admin)',null);}
+function updateLoginGate(){
+  const login=document.getElementById('loginPage');
+  const shell=document.getElementById('appShell');
+  if(!login||!shell)return;
+  if(currentUser){
+    login.style.display='none';
+    shell.classList.remove('locked');
+  }else{
+    shell.classList.add('locked');
+    login.style.display='flex';
+    setTimeout(()=>document.getElementById('login-user')?.focus(),80);
+  }
+}
+
+function handleAuthBtn(){currentUser?logout():updateLoginGate();}
 
 function showAuthModal(title,desc,cb){
   pendingAction=cb?{action:'_cb',cb}:null;
@@ -675,31 +858,36 @@ function showAuthModal(title,desc,cb){
   setTimeout(()=>document.getElementById('auth-user').focus(),120);
 }
 
-async function submitAuth(){
-  const user=document.getElementById('auth-user').value.trim();
-  const pass=document.getElementById('auth-pass').value;
-  document.getElementById('authError').textContent='';
+async function submitAuth(source){
+  const fromPage=source==='page';
+  const user=document.getElementById(fromPage?'login-user':'auth-user').value.trim();
+  const pass=document.getElementById(fromPage?'login-pass':'auth-pass').value;
+  const err=document.getElementById(fromPage?'loginError':'authError');
+  err.textContent='';
   try{
     const res=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:user,password:pass})});
     const d=await res.json();
     if(d.ok){
-      currentUser={id:d.id,name:d.name||user,role:d.role||'viewer',tabs:d.tabs||{},companies:d.companies||[],full:(d.tabs===null)};
+      currentUser={id:d.id,name:d.name||user,role:d.role||'viewer',tabs:d.tabs||{},companies:d.companies||[],approvalRoles:d.approvalRoles||{},full:(d.tabs===null)};
       isAdmin=isFullAccess();adminName=currentUser.name;
       try{sessionStorage.setItem('cr_user2',JSON.stringify(currentUser));}catch(e){}
-      closeModal('authModal');updateAuthUI();renderTabs();renderTable();
+      closeModal('authModal');updateAuthUI();updateLoginGate();openTrackerPage();
       toast('✓ Login ສຳເລັດ ('+currentUser.role+')');
       // run the action that triggered login — only if the user now has permission
       const pa=pendingAction;pendingAction=null;
       if(pa){ if(pa.action==='_cb'||checkPerm(pa.action)) pa.cb(); else toast('⚠ ບໍ່ມີສິດສຳລັບການນີ້'); }
-    }else{document.getElementById('authError').textContent=d.error||'ຜິດ';}
-  }catch(e){document.getElementById('authError').textContent='ເຊື່ອມຕໍ່ບໍ່ໄດ້';}
+    }else{err.textContent=d.error||'ຜິດ';}
+  }catch(e){err.textContent='ເຊື່ອມຕໍ່ບໍ່ໄດ້';}
+}
+function submitLoginPage(){
+  return submitAuth('page');
 }
 
 async function logout(){
   currentUser=null;isAdmin=false;adminName='';
   try{sessionStorage.removeItem('cr_user2');}catch(e){}
   try{await fetch('/api/auth/logout',{method:'POST'});}catch(e){}
-  updateAuthUI();renderTabs();renderTable();toast('Logged out');
+  updateAuthUI();updateLoginGate();toast('Logged out');
 }
 
 async function restoreSession(){
@@ -707,28 +895,14 @@ async function restoreSession(){
     const res=await fetch('/api/auth/session');
     const d=await res.json();
     if(d&&d.ok){
-      currentUser={id:d.id,name:d.name||'User',role:d.role||'viewer',tabs:d.tabs||{},companies:d.companies||[],full:(d.tabs===null)};
+      currentUser={id:d.id,name:d.name||'User',role:d.role||'viewer',tabs:d.tabs||{},companies:d.companies||[],approvalRoles:d.approvalRoles||{},full:(d.tabs===null)};
       isAdmin=isFullAccess();adminName=currentUser.name;
       try{sessionStorage.setItem('cr_user2',JSON.stringify(currentUser));}catch(e){}
       return;
     }
   }catch(e){}
-  try{
-    const s=sessionStorage.getItem('cr_user2');
-    if(s){
-      currentUser=JSON.parse(s);
-      if(!currentUser.full){
-        const fresh=(state.users||[]).find(u=>(currentUser.id&&u.id===currentUser.id)||u.name===currentUser.name);
-        if(fresh){
-          currentUser={...currentUser,role:fresh.role||currentUser.role,tabs:fresh.tabs||currentUser.tabs||{},companies:fresh.companies||[]};
-          sessionStorage.setItem('cr_user2',JSON.stringify(currentUser));
-        }else if(!Array.isArray(currentUser.companies)){
-          currentUser.companies=[];
-        }
-      }
-      isAdmin=isFullAccess();adminName=currentUser.name;
-    }
-  }catch(e){}
+  currentUser=null;isAdmin=false;adminName='';
+  try{sessionStorage.removeItem('cr_user2');}catch(e){}
 }
 
 function updateAuthUI(){
@@ -763,7 +937,8 @@ function requireAuth(action,cb){
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let state={tabs:[],tabMeta:{},options:{parts:{},priorities:[],statuses:[],categories:[],companies:[]},issues:{},users:[]};
-let currentTab='',lang='en',editingUserId=null,previewRowId=null;
+let approvalRows=[];
+let currentTab='',lang='en',editingUserId=null,previewRowId=null,editingApprovalId=null,rejectingApprovalId=null;
 
 // ── Category colours ──────────────────────────────────────────────────────────
 const CAT_COLS={'Change Request':['#E6F1FB','#185FA5'],'Staging Issue':['#FAEEDA','#854F0B'],'Production Issue':['#FBEAF0','#993556']};
@@ -790,13 +965,21 @@ function renderColMenu(){
 }
 function setCol(k,vis){ if(vis)delete colHidden[k]; else colHidden[k]=1; try{localStorage.setItem('cr_colHidden',JSON.stringify(colHidden));}catch(e){} renderTable(); }
 function showAllCols(){ colHidden={}; try{localStorage.setItem('cr_colHidden','{}');}catch(e){} renderColMenu(); renderTable(); }
+function optionListWithValue(values,value){
+  const list=[...(values||[])];
+  if(value&&!list.includes(value))list.push(value);
+  return list;
+}
 
 async function boot(){
   const r=await fetch('/api/data');state=await r.json();
   if(!state.users)state.users=[];
   if(!state.tabMeta)state.tabMeta={};
   (state.tabs||[]).forEach(t=>{if(!state.tabMeta[t])state.tabMeta[t]={company:tabCompany(t),name:tabLabel(t)};});
-  await restoreSession();updateAuthUI();
+  await restoreSession();updateAuthUI();updateLoginGate();
+  if(!currentUser)return;
+  await loadApprovals();
+  applyApprovalLocksToIssues();
   ensureTab();
   renderTabs();renderTable();
 }
@@ -876,7 +1059,7 @@ function renderTable(){
     const[pbg,pc]=getPC(r.part);
     const pOpts=(state.options.parts[currentTab]||[]).map(p=>`<option${p===r.part?' selected':''}>${p}</option>`).join('');
     const prOpts=state.options.priorities.map(p=>`<option${p===r.priority?' selected':''}>${p}</option>`).join('');
-    const stOpts=state.options.statuses.map(s=>`<option${s===r.status?' selected':''}>${s}</option>`).join('');
+    const stOpts=optionListWithValue(state.options.statuses,r.status).map(s=>`<option${s===r.status?' selected':''}>${s}</option>`).join('');
     const catOpts=`<option value=""></option>`+(state.options.categories||[]).map(c=>`<option${c===r.category?' selected':''}>${c}</option>`).join('');
     const companyOpts=[tabCompany(currentTab)].filter(Boolean).map(c=>`<option${c===(r.company||'')?' selected':''}>${c}</option>`).join('');
     const stBg=ST_BG[r.status]||'var(--c-pending-bg)',stC=ST_C[r.status]||'var(--c-pending)';
@@ -889,9 +1072,10 @@ function renderTable(){
     else if(lang==='th'){issueKey='issueTH';issueField=r.issueTH||'';}
     else{issueKey='issueLA';issueField=r.issueLA||'';}
 
-    const canWrite=can('write'),canDelete=can('delete');
+    const canWrite=canWriteIssue(r),canDelete=canDeleteIssue(r);
     const edClass=canWrite?'ed':'ed ed-readonly';
     const edAttr=canWrite?'contenteditable="true"':'contenteditable="false"';
+    const selectDisabled=canWrite?'':' disabled';
 
     const mediaThumbs=imgs.slice(0,3).map(f=>{
       const isVideo=/\.(mp4|webm|ogg|mov|avi)$/i.test(f);
@@ -901,11 +1085,11 @@ function renderTable(){
 
     const cell={
       no:`<td style="text-align:center"><div class="cell" style="color:var(--text3);font-size:11px;font-family:'IBM Plex Mono',monospace">${r.id}</div></td>`,
-      company:`<td><div class="cell"><select class="part-pill" style="background:#E7F3FA;color:#0B5F88" onchange="${canWrite?`pf(${r.id},'company',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${(r.company||'').replace(/'/g,"\\'")}'`}">${companyOpts}</select></div></td>`,
-      category:`<td><div class="cell"><select class="part-pill" style="background:${cbg};color:${cc}" onchange="${canWrite?`pf(${r.id},'category',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${(r.category||'').replace(/'/g,"\\'")}'`}">${catOpts}</select></div></td>`,
-      part:`<td><div class="cell"><select class="part-pill" style="background:${pbg};color:${pc}" onchange="${canWrite?`pf(${r.id},'part',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${r.part}'`}">${pOpts}</select></div></td>`,
-      priority:`<td><div class="cell"><select class="badge-pill" style="background:${prBg};color:${prC}" onchange="${canWrite?`pf(${r.id},'priority',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${r.priority}'`}">${prOpts}</select></div></td>`,
-      status:`<td><div class="cell"><select class="badge-pill" style="background:${stBg};color:${stC}" onchange="${canWrite?`pf(${r.id},'status',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${r.status}'`}">${stOpts}</select></div></td>`,
+      company:`<td><div class="cell"><select class="part-pill" style="background:#E7F3FA;color:#0B5F88" ${selectDisabled} onchange="${canWrite?`pf(${r.id},'company',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${(r.company||'').replace(/'/g,"\\'")}'`}">${companyOpts}</select></div></td>`,
+      category:`<td><div class="cell"><select class="part-pill" style="background:${cbg};color:${cc}" ${selectDisabled} onchange="${canWrite?`pf(${r.id},'category',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${(r.category||'').replace(/'/g,"\\'")}'`}">${catOpts}</select></div></td>`,
+      part:`<td><div class="cell"><select class="part-pill" style="background:${pbg};color:${pc}" ${selectDisabled} onchange="${canWrite?`pf(${r.id},'part',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${r.part}'`}">${pOpts}</select></div></td>`,
+      priority:`<td><div class="cell"><select class="badge-pill" style="background:${prBg};color:${prC}" ${selectDisabled} onchange="${canWrite?`pf(${r.id},'priority',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${r.priority}'`}">${prOpts}</select></div></td>`,
+      status:`<td><div class="cell"><select class="badge-pill" style="background:${stBg};color:${stC}" ${selectDisabled} onchange="${canWrite?`pf(${r.id},'status',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${r.status}'`}">${stOpts}</select></div></td>`,
       issue:`<td><div class="cell"><div class="${edClass}" ${edAttr} data-ph="${issueKey}..." onblur="${canWrite?`pf(${r.id},'${issueKey}',this.innerText)`:''}">${issueField}</div></div></td>`,
       start:`<td><div class="cell">${inlineDateCell(r.id,'start',r.start)}</div></td>`,
       end:`<td><div class="cell">${inlineDateCell(r.id,'end',r.end)}</div></td>`,
@@ -915,9 +1099,9 @@ function renderTable(){
       devBy:`<td><div class="cell"><div class="${edClass}" ${edAttr} data-ph="ຜູ້ພັດທະນາ" onblur="${canWrite?`pf(${r.id},'devBy',this.innerText)`:''}">${r.devBy||''}</div></div></td>`,
       fixedBy:`<td><div class="cell"><div class="${edClass}" ${edAttr} data-ph="ຜູ້ແກ້ໄຂ" onblur="${canWrite?`pf(${r.id},'fixedBy',this.innerText)`:''}">${r.fixedBy||''}</div></div></td>`,
       remark:`<td><div class="cell"><div class="${edClass}" ${edAttr} data-ph="ໝາຍເຫດ..." onblur="${canWrite?`pf(${r.id},'remark',this.innerText)`:''}">${r.remark||''}</div></div></td>`,
-      media:`<td><div class="cell" style="padding:5px 8px"><div class="media-cell">${mediaThumbs}${imgs.length>3?`<span style="font-size:10px;color:var(--text2);font-weight:600;padding:0 2px">+${imgs.length-3}</span>`:''}<button class="img-add-btn" onclick="openPreview(${r.id})" title="Media">${imgs.length?'🖼':'📎'}</button></div></div></td>`
+      media:`<td><div class="cell" style="padding:5px 8px"><div class="media-cell">${mediaThumbs}${imgs.length>3?`<span style="font-size:10px;color:var(--text2);font-weight:600;padding:0 2px">+${imgs.length-3}</span>`:''}<button class="img-add-btn" onclick="openPreview(${r.id})" title="${isIssueLocked(r)?'Read only':'Media'}">${imgs.length?'🖼':'📎'}</button></div></div></td>`
     };
-    const actionTd=`<td><div class="cell" style="padding:5px 4px;text-align:center"><button class="del-btn" onclick="requireAuth('delete',()=>deleteIssue(${r.id}))">✕</button></div></td>`;
+    const actionTd=`<td><div class="cell" style="padding:5px 4px;text-align:center">${canDelete?`<button class="del-btn" onclick="requireAuth('delete',()=>deleteIssue(${r.id}))">✕</button>`:(isIssueLocked(r)?'<span title="Read only">🔒</span>':'')}</div></td>`;
     return`<tr data-id="${r.id}">${visCols.map(k=>cell[k]).join('')}${actionTd}</tr>`;
   }).join('');
 }
@@ -925,7 +1109,7 @@ function renderTable(){
 // Inline date cell — shows dd/mm/yyyy, clicking opens hidden date input (calendar)
 function inlineDateCell(id,field,iso){
   const display=fmtDate(iso)||'—';
-  if(!can('write')){
+  if(!canWriteIssue(issueById(id))){
     return`<span class="date-text locked">${display}</span>`;
   }
   // We render a visible text + hidden real date input; clicking the text triggers the real input
@@ -1002,17 +1186,39 @@ function getFiltered(){
 }
 
 // ── CRUD ──────────────────────────────────────────────────────────────────────
+function issueById(id){
+  return(state.issues[currentTab]||[]).find(r=>r.id===id);
+}
+function isIssueLocked(row){
+  return !!(row&&row.approvalLocked);
+}
+function canWriteIssue(row){
+  return can('write')&&!isIssueLocked(row);
+}
+function canDeleteIssue(row){
+  return can('delete')&&!isIssueLocked(row);
+}
 async function pf(id,field,val){
-  const row=(state.issues[currentTab]||[]).find(r=>r.id===id);
+  const row=issueById(id);
   if(!row)return;
+  if(isIssueLocked(row)){toast('Issue ນີ້ Reject ແລ້ວ ເປັນ read only');renderTable();return;}
   row[field]=(val||'').trim();
-  await fetch(`/api/issues/${encodeURIComponent(currentTab)}/${id}${actorQ()}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(row)});
+  const res=await fetch(`/api/issues/${encodeURIComponent(currentTab)}/${id}${actorQ()}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(row)});
+  if(!res.ok){
+    toast('ແກ້ໄຂ issue ບໍ່ໄດ້');
+    const r=await fetch('/api/data');state=await r.json();applyApprovalLocksToIssues();
+    renderTable();
+    return;
+  }
   if(['company','part','priority','status'].includes(field))renderTable();else renderStats();
 }
 
 async function deleteIssue(id){
+  const row=issueById(id);
+  if(isIssueLocked(row)){toast('Issue ນີ້ Reject ແລ້ວ ເປັນ read only');return;}
   if(!confirm('ລຶບ Issue #'+id+'?'))return;
-  await fetch(`/api/issues/${encodeURIComponent(currentTab)}/${id}${actorQ()}`,{method:'DELETE'});
+  const res=await fetch(`/api/issues/${encodeURIComponent(currentTab)}/${id}${actorQ()}`,{method:'DELETE'});
+  if(!res.ok){toast('ລຶບ issue ບໍ່ໄດ້');return;}
   state.issues[currentTab]=(state.issues[currentTab]||[]).filter(r=>r.id!==id);
   renderTabs();renderTable();toast('ລຶບແລ້ວ');
 }
@@ -1042,12 +1248,225 @@ async function saveIssue(){
   closeModal('issueModal');renderTabs();renderTable();toast('ເພີ່ມ Issue ສຳເລັດ');
 }
 
+// ── Approval Process ──────────────────────────────────────────────────────────
+function esc(v){
+  return String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+function approvalClass(status){
+  if(status==='CRC')return'crc';
+  if(status==='Approves')return'approves';
+  if(status==='Rejected')return'rejected';
+  return'submit';
+}
+function approvalOwner(row){
+  const n=String(currentUser?.name||'').toLowerCase();
+  const by=String(row?.createdBy||'').toLowerCase();
+  const req=String(row?.issue?.requester||'').toLowerCase();
+  return !!n&&(n===by||n===req);
+}
+function canEditApprovalRow(row){
+  if(row.status==='Rejected')return false;
+  if(isFullAccess())return true;
+  if(row.status==='Submit')return canApproval('submitter')&&approvalOwner(row);
+  if(row.status==='CRC')return canApproval('crc');
+  if(row.status==='Approves')return canApproval('approver');
+  return false;
+}
+function canDeleteApprovalRow(row){
+  if(isFullAccess())return row.status==='Submit';
+  return row.status==='Submit'&&canApproval('submitter')&&approvalOwner(row);
+}
+function canRejectApprovalRow(row){
+  if(isFullAccess())return row.status==='CRC'||row.status==='Approves';
+  if(row.status==='CRC')return canApproval('crc');
+  if(row.status==='Approves')return canApproval('approver');
+  return false;
+}
+function applyApprovalLocksToIssues(){
+  (approvalRows||[]).forEach(a=>{
+    if(a.status!=='Rejected'||!a.trackerIssueId)return;
+    const key=tabKey(a.company,a.tab);
+    const row=(state.issues[key]||[]).find(r=>Number(r.id)===Number(a.trackerIssueId));
+    if(!row)return;
+    row.status='Rejected';
+    row.approvalLocked=true;
+    row.rejectReason=a.rejectReason||row.rejectReason||'';
+  });
+}
+async function loadApprovals(){
+  const company=selectedCompany();
+  const url=company?`/api/approvals?company=${encodeURIComponent(company)}`:'/api/approvals';
+  try{
+    const res=await fetch(url);
+    approvalRows=await res.json();
+    applyApprovalLocksToIssues();
+    renderApprovals();
+  }catch(e){
+    approvalRows=[];
+    renderApprovals();
+    toast('ໂຫຼດ Approval ບໍ່ໄດ້');
+  }
+}
+function renderApprovals(){
+  const counts={Submit:0,CRC:0,Approves:0};
+  approvalRows.forEach(r=>{counts[r.status]=(counts[r.status]||0)+1;});
+  document.getElementById('approvalStats').innerHTML=`
+    <div class="stat-item" style="background:var(--c-pending-bg)"><div class="stat-num" style="color:var(--c-pending)">${counts.Submit||0}</div><div class="stat-lbl" style="color:var(--c-pending)">Submit</div></div>
+    <div class="stat-item" style="background:var(--c-inprog-bg)"><div class="stat-num" style="color:var(--c-inprog)">${counts.CRC||0}</div><div class="stat-lbl" style="color:var(--c-inprog)">CRC</div></div>
+    <div class="stat-item" style="background:var(--c-done-bg)"><div class="stat-num" style="color:var(--c-done)">${counts.Approves||0}</div><div class="stat-lbl" style="color:var(--c-done)">Approves</div></div>`;
+  const body=document.getElementById('approvalBody');
+  if(!approvalRows.length){
+    body.innerHTML='<tr><td colspan="14"><div style="text-align:center;padding:3rem;color:var(--text3)">ບໍ່ມີ Approval</div></td></tr>';
+    return;
+  }
+  body.innerHTML=approvalRows.map((r,i)=>{
+    const issue=r.issue||{};
+    const crcBtn=r.status==='Submit'&&canApproval('crc')?`<button class="btn btn-sm" onclick="moveApproval(${r.id},'crc')">CRC</button>`:'';
+    const approveBtn=r.status==='CRC'&&canApproval('approver')?`<button class="btn btn-primary btn-sm" onclick="moveApproval(${r.id},'approve')">Approves</button>`:'';
+    const editBtn=canEditApprovalRow(r)?`<button class="btn btn-sm" onclick="openApprovalEditModal(${r.id})">Edit</button>`:'';
+    const deleteBtn=canDeleteApprovalRow(r)?`<button class="btn btn-danger btn-sm" onclick="deleteApproval(${r.id})">Delete</button>`:'';
+    const rejectBtn=canRejectApprovalRow(r)?`<button class="btn btn-danger btn-sm" onclick="openRejectApprovalModal(${r.id})">Reject</button>`:'';
+    const tracker=r.trackerIssueId?`#${r.trackerIssueId}`:'—';
+    return`<tr>
+      <td><span class="cell">${i+1}</span></td>
+      <td><span class="cell">${esc(r.company)}</span></td>
+      <td><span class="cell">${esc(tabLabel(r.tab||issue.tab||''))}</span></td>
+      <td><span class="cell"><span class="approval-step ${approvalClass(r.status)}">${esc(r.status)}</span></span></td>
+      <td><span class="cell approval-muted">${fmtDate(r.submitDate)}</span></td>
+      <td><span class="cell approval-muted">${fmtDate(r.crcDate)}</span></td>
+      <td><span class="cell approval-muted">${esc(r.crcBy||'')}</span></td>
+      <td><span class="cell approval-muted">${fmtDate(r.approvesDate)}</span></td>
+      <td><span class="cell approval-muted">${esc(r.approvesBy||'')}</span></td>
+      <td><span class="cell approval-muted">${esc(r.rejectReason||'')}</span></td>
+      <td><span class="cell">${esc(issue.issueEN||issue.issueTH||issue.issueLA||'')}</span></td>
+      <td><span class="cell">${esc(issue.requester||'')}</span></td>
+      <td><span class="cell">${tracker}</span></td>
+      <td><span class="cell approval-actions">${editBtn}${deleteBtn}${rejectBtn}${crcBtn}${approveBtn}</span></td>
+    </tr>`;
+  }).join('');
+}
+function fillSelect(id,values,empty){
+  document.getElementById(id).innerHTML=(empty?'<option value=""></option>':'')+(values||[]).map(v=>`<option>${esc(v)}</option>`).join('');
+}
+function setSelectValue(id,value){
+  const el=document.getElementById(id);
+  if(el&&!Array.from(el.options).some(o=>o.value===value))el.insertAdjacentHTML('afterbegin',`<option>${esc(value)}</option>`);
+  if(el)el.value=value||'';
+}
+function openApprovalSubmitModal(){
+  requireApproval('submitter',()=>{
+    editingApprovalId=null;
+    ensureTab();
+    const tab=currentTab||(visibleTabs()[0]||'');
+    if(!tab){toast('ບໍ່ມີ Tab ທີ່ submit ໄດ້');return;}
+    document.querySelector('#approvalModal .modal-title').textContent='Submit to CRC';
+    currentTab=tab;
+    fillSelect('ap-company',[tabCompany(tab)],false);
+    fillSelect('ap-part',state.options.parts[tab]||[],false);
+    fillSelect('ap-priority',state.options.priorities,false);
+    fillSelect('ap-status',state.options.statuses,false);
+    fillSelect('ap-category',state.options.categories||[],true);
+    ['issueEN','issueTH','issueLA','devBy','fixedBy','remark'].forEach(f=>document.getElementById('ap-'+f).value='');
+    document.getElementById('ap-requester').value=currentUser.name||'';
+    document.getElementById('ap-start').value=isoToDmy(new Date().toISOString().slice(0,10));
+    ['end','doneDate','testDate'].forEach(f=>document.getElementById('ap-'+f).value='');
+    document.getElementById('approvalModal').classList.add('open');
+  });
+}
+function openApprovalEditModal(id){
+  const row=approvalRows.find(r=>r.id===id);
+  if(!row||!canEditApprovalRow(row)){toast('ບໍ່ມີສິດ Edit');return;}
+  editingApprovalId=id;
+  const tab=tabKey(row.company,row.tab);
+  currentTab=tab;
+  const issue=row.issue||{};
+  document.querySelector('#approvalModal .modal-title').textContent='Edit Approval';
+  fillSelect('ap-company',[row.company],false);
+  fillSelect('ap-part',state.options.parts[tab]||[],false);
+  fillSelect('ap-priority',state.options.priorities,false);
+  fillSelect('ap-status',state.options.statuses,false);
+  fillSelect('ap-category',state.options.categories||[],true);
+  setSelectValue('ap-company',row.company||'');
+  setSelectValue('ap-part',issue.part||'');
+  setSelectValue('ap-priority',issue.priority||'');
+  setSelectValue('ap-status',issue.status||'');
+  setSelectValue('ap-category',issue.category||'');
+  ['issueEN','issueTH','issueLA','requester','devBy','fixedBy','remark'].forEach(f=>document.getElementById('ap-'+f).value=issue[f]||'');
+  document.getElementById('ap-start').value=isoToDmy(issue.start||'');
+  document.getElementById('ap-end').value=isoToDmy(issue.end||'');
+  document.getElementById('ap-doneDate').value=isoToDmy(issue.doneDate||'');
+  document.getElementById('ap-testDate').value=isoToDmy(issue.testDate||'');
+  document.getElementById('approvalModal').classList.add('open');
+}
+function readApprovalIssue(){
+  return{company:document.getElementById('ap-company').value,part:document.getElementById('ap-part').value,priority:document.getElementById('ap-priority').value,status:document.getElementById('ap-status').value,issueEN:document.getElementById('ap-issueEN').value.trim(),issueTH:document.getElementById('ap-issueTH').value.trim(),issueLA:document.getElementById('ap-issueLA').value.trim(),start:dmyToIso(document.getElementById('ap-start').value),end:dmyToIso(document.getElementById('ap-end').value),doneDate:dmyToIso(document.getElementById('ap-doneDate').value),testDate:dmyToIso(document.getElementById('ap-testDate').value),category:document.getElementById('ap-category').value,requester:document.getElementById('ap-requester').value.trim(),devBy:document.getElementById('ap-devBy').value.trim(),fixedBy:document.getElementById('ap-fixedBy').value.trim(),remark:document.getElementById('ap-remark').value.trim()};
+}
+async function submitApproval(){
+  const issue=readApprovalIssue();
+  if(!issue.issueEN&&!issue.issueTH&&!issue.issueLA){alert('ກະລຸນາໃສ່ Issue ຢ່າງໜ້ອຍ 1 ພາສາ');return;}
+  if(editingApprovalId){
+    const res=await fetch(`/api/approvals/${editingApprovalId}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({issue})});
+    if(!res.ok){toast('Edit Approval ບໍ່ສຳເລັດ');return;}
+    editingApprovalId=null;
+    closeModal('approvalModal');
+    await loadApprovals();
+    toast('Edit Approval ສຳເລັດ');
+    return;
+  }
+  const res=await fetch('/api/approvals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tab:currentTab,issue})});
+  if(!res.ok){toast('Submit Approval ບໍ່ສຳເລັດ');return;}
+  closeModal('approvalModal');
+  await loadApprovals();
+  toast('Submit to CRC ສຳເລັດ');
+}
+async function deleteApproval(id){
+  if(!confirm('Delete approval?'))return;
+  const res=await fetch(`/api/approvals/${id}`,{method:'DELETE'});
+  if(!res.ok){toast('Delete Approval ບໍ່ສຳເລັດ');return;}
+  await loadApprovals();
+  toast('Delete Approval ສຳເລັດ');
+}
+function openRejectApprovalModal(id){
+  const row=approvalRows.find(r=>r.id===id);
+  if(!row||!canRejectApprovalRow(row)){toast('ບໍ່ມີສິດ Reject');return;}
+  rejectingApprovalId=id;
+  document.getElementById('rejectReason').value='';
+  document.getElementById('rejectApprovalModal').classList.add('open');
+}
+async function rejectApproval(){
+  const reason=document.getElementById('rejectReason').value.trim();
+  if(!reason){alert('ກະລຸນາໃສ່ Reason');return;}
+  const res=await fetch(`/api/approvals/${rejectingApprovalId}/reject`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason})});
+  if(!res.ok){toast('Reject Approval ບໍ່ສຳເລັດ');return;}
+  closeModal('rejectApprovalModal');
+  rejectingApprovalId=null;
+  await loadApprovals();
+  const r=await fetch('/api/data');state=await r.json();
+  applyApprovalLocksToIssues();
+  renderTabs();renderTable();
+  toast('Reject Approval ສຳເລັດ');
+}
+async function moveApproval(id,step){
+  const role=step==='crc'?'crc':'approver';
+  requireApproval(role,async()=>{
+    const res=await fetch(`/api/approvals/${id}/${step}`,{method:'PUT'});
+    if(!res.ok){toast('ປ່ຽນສະຖານະ Approval ບໍ່ໄດ້');return;}
+    await loadApprovals();
+    if(step==='approve'){
+      const r=await fetch('/api/data');state=await r.json();
+      applyApprovalLocksToIssues();
+      renderTabs();renderTable();
+    }
+    toast(step==='crc'?'CRC ສຳເລັດ':'Approves ແລະສົ່ງເຂົ້າ Tracker ສຳເລັດ');
+  });
+}
+
 // ── Media Preview ─────────────────────────────────────────────────────────────
 function openPreview(id){
   previewRowId=id;
-  const row=(state.issues[currentTab]||[]).find(r=>r.id===id);
+  const row=issueById(id);
   document.getElementById('previewTitle').textContent='ຮູບ & ວີດີໂອ — Issue #'+id;
-  document.getElementById('addMediaBtnWrap').style.display=can('write')?'block':'none';
+  document.getElementById('addMediaBtnWrap').style.display=canWriteIssue(row)?'block':'none';
   renderPreviewGrid(row);
   document.getElementById('previewModal').classList.add('open');
 }
@@ -1058,10 +1477,10 @@ function fileExt(f){return(f.split('.').pop()||'').toUpperCase();}
 function renderPreviewGrid(row){
   const imgs=row?row.images||[]:[];
   if(!imgs.length){
-    document.getElementById('previewGrid').innerHTML=`<div style="padding:2rem;color:var(--text3);font-size:12px;text-align:center;grid-column:1/-1">ຍັງບໍ່ມີ ຮູບ/ວີດີໂອ${can('write')?' — ກົດ "+ ເພີ່ມ"':''}</div>`;
+    document.getElementById('previewGrid').innerHTML=`<div style="padding:2rem;color:var(--text3);font-size:12px;text-align:center;grid-column:1/-1">ຍັງບໍ່ມີ ຮູບ/ວີດີໂອ${canWriteIssue(row)?' — ກົດ "+ ເພີ່ມ"':''}</div>`;
     return;
   }
-  const canWrite=can('write');
+  const canWrite=canWriteIssue(row);
   document.getElementById('previewGrid').innerHTML=imgs.map(f=>{
     const vid=isVideo(f);
     const media=vid
@@ -1080,19 +1499,21 @@ function renderPreviewGrid(row){
 
 async function uploadFromPreview(input){
   if(!input.files.length)return;
+  const row=issueById(previewRowId);
+  if(isIssueLocked(row)){toast('Issue ນີ້ Reject ແລ້ວ ເປັນ read only');input.value='';return;}
   const fd=new FormData();Array.from(input.files).forEach(f=>fd.append('images',f));
   toast('ກຳລັງອັບໂຫລດ...');
   const res=await fetch(`/api/issues/${encodeURIComponent(currentTab)}/${previewRowId}/images`,{method:'POST',body:fd});
   const d=await res.json();
-  const row=(state.issues[currentTab]||[]).find(r=>r.id===previewRowId);
   if(row&&d.images)row.images=d.images;
   renderPreviewGrid(row);renderTable();input.value='';toast('ອັບໂຫລດສຳເລັດ');
 }
 
 async function deleteImg(id,fn){
+  const row=issueById(id);
+  if(isIssueLocked(row)){toast('Issue ນີ້ Reject ແລ້ວ ເປັນ read only');return;}
   if(!confirm('ລຶບ '+fn+'?'))return;
   await fetch(`/api/issues/${encodeURIComponent(currentTab)}/${id}/images/${fn}`,{method:'DELETE'});
-  const row=(state.issues[currentTab]||[]).find(r=>r.id===id);
   if(row)row.images=(row.images||[]).filter(f=>f!==fn);
   renderPreviewGrid(row);renderTable();
 }
@@ -1243,12 +1664,14 @@ async function openUsers(){
 function renderUserTable(){
   const roleCls={admin:'role-admin',editor:'role-editor',viewer:'role-viewer'};
   document.getElementById('userTable').innerHTML=`
-    <thead><tr><th>ຊື່</th><th>Email</th><th>Role</th><th>Companies</th>${state.tabs.map(t=>`<th style="text-align:center;font-size:9px">${tabCompany(t)}<br>${tabLabel(t)}</th>`).join('')}<th style="width:70px"></th></tr></thead>
+    <thead><tr><th>ຊື່</th><th>Email</th><th>Role</th><th>Companies</th><th>Approval</th>${state.tabs.map(t=>`<th style="text-align:center;font-size:9px">${tabCompany(t)}<br>${tabLabel(t)}</th>`).join('')}<th style="width:70px"></th></tr></thead>
     <tbody>${state.users.map(u=>{
       const perms=state.tabs.map(t=>{const p=u.tabs&&u.tabs[t]||{};const icons=[p.read?'R':'·',p.create?'C':'·',p.write?'W':'·',p.delete?'D':'·'];return`<td style="text-align:center"><span style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--text2);letter-spacing:1px">${icons.join('')}</span></td>`;}).join('');
       const loginBadge=u.hasPassword?'<span title="login ໄດ້">🔑</span>':'<span title="ຍັງບໍ່ມີ password — login ບໍ່ໄດ້" style="opacity:.5">🚫</span>';
       const companyText=(u.companies||[]).join(', ')||'—';
-      return`<tr><td style="font-weight:500">${loginBadge} ${u.name}</td><td style="color:var(--text2);font-size:11px">${u.email}</td><td><span class="role-badge ${roleCls[u.role]||'role-viewer'}">${u.role}</span></td><td style="font-size:11px;color:var(--text2);max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${companyText}">${companyText}</td>${perms}<td style="white-space:nowrap"><button class="btn btn-ghost btn-sm" style="padding:2px 7px" onclick="editUser(${u.id})">✎</button><button class="btn btn-danger btn-sm" style="padding:2px 7px" onclick="deleteUser(${u.id})">✕</button></td></tr>`;
+      const ar=u.approvalRoles||{};
+      const approvalText=[ar.submitter?'Submitter':'',ar.crc?'CRC':'',ar.approver?'Approver':''].filter(Boolean).join(', ')||'—';
+      return`<tr><td style="font-weight:500">${loginBadge} ${u.name}</td><td style="color:var(--text2);font-size:11px">${u.email}</td><td><span class="role-badge ${roleCls[u.role]||'role-viewer'}">${u.role}</span></td><td style="font-size:11px;color:var(--text2);max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${companyText}">${companyText}</td><td style="font-size:11px;color:var(--text2);max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${approvalText}">${approvalText}</td>${perms}<td style="white-space:nowrap"><button class="btn btn-ghost btn-sm" style="padding:2px 7px" onclick="editUser(${u.id})">✎</button><button class="btn btn-danger btn-sm" style="padding:2px 7px" onclick="deleteUser(${u.id})">✕</button></td></tr>`;
     }).join('')}</tbody>`;
 }
 
@@ -1264,6 +1687,19 @@ function buildCompanyPermBody(companyPerms){
   document.getElementById('companyPermBody').innerHTML=(state.options.companies||[]).map((c,i)=>
     `<tr><td>${c}</td><td><input type="checkbox" class="perm-cb" id="cp_${i}" data-company="${c.replace(/"/g,'&quot;')}" ${allowed.includes(c)?'checked':''}></td></tr>`
   ).join('')||'<tr><td colspan="2" style="color:var(--text3);font-size:11px">ຍັງບໍ່ມີ company</td></tr>';
+}
+function setApprovalRoleForm(roles){
+  roles=roles||{};
+  document.getElementById('ar_submitter').checked=!!roles.submitter;
+  document.getElementById('ar_crc').checked=!!roles.crc;
+  document.getElementById('ar_approver').checked=!!roles.approver;
+}
+function readApprovalRoleForm(){
+  return{
+    submitter:document.getElementById('ar_submitter')?.checked||false,
+    crc:document.getElementById('ar_crc')?.checked||false,
+    approver:document.getElementById('ar_approver')?.checked||false,
+  };
 }
 
 // Quick-fill the permission checkboxes based on role (admin can still tweak per-tab)
@@ -1283,7 +1719,7 @@ function showAddUser(){
   document.getElementById('u-name').value='';document.getElementById('u-email').value='';document.getElementById('u-role').value='viewer';
   document.getElementById('u-password').value='';
   document.getElementById('u-pwHint').textContent='ໃສ່ password ເພື່ອໃຫ້ user ນີ້ login ໄດ້';
-  buildPermBody(null);buildCompanyPermBody(state.options.companies||[]);applyRolePreset();document.getElementById('userForm').style.display='block';document.getElementById('pwForm').style.display='none';
+  buildPermBody(null);buildCompanyPermBody(state.options.companies||[]);setApprovalRoleForm(null);applyRolePreset();document.getElementById('userForm').style.display='block';document.getElementById('pwForm').style.display='none';
   document.getElementById('userForm').scrollIntoView({behavior:'smooth'});
 }
 
@@ -1297,6 +1733,7 @@ function editUser(id){
   document.getElementById('u-pwHint').textContent=u.hasPassword?'✓ ມີ password ແລ້ວ — ປ່ອຍວ່າງ = ບໍ່ປ່ຽນ':'⚠ ຍັງບໍ່ມີ password (login ບໍ່ໄດ້) — ໃສ່ເພື່ອຕັ້ງ';
   buildPermBody(u.tabs||{});
   buildCompanyPermBody(u.companies||[]);
+  setApprovalRoleForm(u.approvalRoles||{});
   document.getElementById('userForm').style.display='block';document.getElementById('pwForm').style.display='none';
   document.getElementById('userForm').scrollIntoView({behavior:'smooth'});
 }
@@ -1317,8 +1754,8 @@ async function saveUser(){
   const email=document.getElementById('u-email').value.trim();
   const role=document.getElementById('u-role').value;
   if(!name||!email){alert('ກະລຸນາໃສ່ຊື່ ແລະ Email');return;}
-  const tabs=readPermForm();const companies=readCompanyPermForm();const password=document.getElementById('u-password').value;
-  const payload={name,email,role,tabs,companies,password};
+  const tabs=readPermForm();const companies=readCompanyPermForm();const approvalRoles=readApprovalRoleForm();const password=document.getElementById('u-password').value;
+  const payload={name,email,role,tabs,companies,approvalRoles,password};
   if(editingUserId){
     const res=await fetch(`/api/users/${editingUserId}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     const updated=await res.json();const idx=state.users.findIndex(u=>u.id===editingUserId);if(idx>=0)state.users[idx]=updated;

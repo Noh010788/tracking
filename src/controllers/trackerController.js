@@ -13,7 +13,15 @@ const {
 const { tabKey } = require('../../tab-management');
 const { SESSION_SECRET, SESSION_TTL_SECONDS } = require('../config/session');
 const { UPLOADS_DIR } = require('../config/paths');
+const approvalModel = require('../models/approvalModel');
 const model = require('../models/trackerModel');
+const {
+  canDeleteApprovalRecord,
+  canEditApprovalRecord,
+  canRejectApprovalRecord,
+  canUseApprovalStep,
+  canViewApprovalRecord,
+} = require('../services/approvalWorkflow');
 const telegram = require('../services/telegramService');
 
 function setLoginSession(res, user) {
@@ -29,13 +37,40 @@ async function sessionUserFromRequest(req) {
   const cookies = parseCookies(req.headers.cookie || '');
   const payload = verifySessionToken(cookies[COOKIE_NAME], SESSION_SECRET);
   if (!payload) return null;
-  if (payload.full) return { ok: true, role: 'admin', name: payload.name || 'admin', tabs: null };
+  if (payload.full) return { ok: true, role: 'admin', name: payload.name || 'admin', tabs: null, full: true };
   if (!payload.id) return null;
 
-  const r = await model.pool.query('SELECT id,name,email,role,password,tabs,companies FROM users WHERE id=$1', [payload.id]);
+  const r = await model.pool.query('SELECT id,name,email,role,password,tabs,companies,approval_roles FROM users WHERE id=$1', [payload.id]);
   if (!r.rows.length) return null;
   const u = model.safeUser(r.rows[0]);
-  return { ok: true, id: u.id, role: u.role || 'viewer', name: u.name, tabs: u.tabs || {}, companies: u.companies || [] };
+  return { ok: true, id: u.id, role: u.role || 'viewer', name: u.name, tabs: u.tabs || {}, companies: u.companies || [], approvalRoles: u.approvalRoles || {} };
+}
+
+async function currentSessionUser(req) {
+  return sessionUserFromRequest(req);
+}
+
+async function requireApprovalRole(req, res, step) {
+  const user = await currentSessionUser(req);
+  if (!canUseApprovalStep(user, step)) {
+    res.status(403).json({ error: 'APPROVAL_FORBIDDEN', message: 'No approval permission' });
+    return null;
+  }
+  return user;
+}
+
+function canUseApprovalCompany(user, company) {
+  if (!user) return false;
+  if (user.full || user.role === 'admin') return true;
+  return (user.companies || []).includes(company || '');
+}
+
+function isIssueApprovalLocked(row) {
+  return !!(row && row.approval_locked);
+}
+
+function approvalLockedResponse(res) {
+  return res.status(423).json({ error: 'ISSUE_APPROVAL_LOCKED', message: 'Issue rejected and locked as read only' });
 }
 
 async function health(req, res) {
@@ -229,6 +264,7 @@ async function updateIssue(req, res) {
     if (!cur.rows.length) return res.status(404).json({ error: 'Not found' });
 
     const before = cur.rows[0];
+    if (isIssueApprovalLocked(before)) return approvalLockedResponse(res);
     const sets = [];
     const vals = [];
     for (const [apiKey, col] of Object.entries(model.FIELD_MAP)) {
@@ -269,6 +305,7 @@ async function deleteIssue(req, res) {
     const tab = parsed.name;
     const id = parseInt(req.params.id, 10);
     const r = await model.pool.query('SELECT * FROM issues WHERE company=$1 AND tab=$2 AND id=$3', [parsed.company, tab, id]);
+    if (r.rows.length && isIssueApprovalLocked(r.rows[0])) return approvalLockedResponse(res);
     if (r.rows.length && r.rows[0].images) {
       r.rows[0].images.forEach((f) => {
         try { fs.unlinkSync(path.join(UPLOADS_DIR, f)); } catch {}
@@ -288,8 +325,9 @@ async function addIssueImages(req, res) {
     const parsed = model.parseTabParam(decodeURIComponent(req.params.tab));
     const tab = parsed.name;
     const id = parseInt(req.params.id, 10);
-    const r = await model.pool.query('SELECT images FROM issues WHERE company=$1 AND tab=$2 AND id=$3', [parsed.company, tab, id]);
+    const r = await model.pool.query('SELECT images,approval_locked FROM issues WHERE company=$1 AND tab=$2 AND id=$3', [parsed.company, tab, id]);
     if (!r.rows.length) return res.status(404).json({ error: 'Not found' });
+    if (isIssueApprovalLocked(r.rows[0])) return approvalLockedResponse(res);
     const images = (r.rows[0].images || []).concat(req.files.map((f) => f.filename));
     await model.pool.query('UPDATE issues SET images=$1::jsonb WHERE company=$2 AND tab=$3 AND id=$4', [JSON.stringify(images), parsed.company, tab, id]);
     res.json({ ok: true, images });
@@ -303,8 +341,9 @@ async function deleteIssueImage(req, res) {
     const parsed = model.parseTabParam(decodeURIComponent(req.params.tab));
     const tab = parsed.name;
     const id = parseInt(req.params.id, 10);
-    const r = await model.pool.query('SELECT images FROM issues WHERE company=$1 AND tab=$2 AND id=$3', [parsed.company, tab, id]);
+    const r = await model.pool.query('SELECT images,approval_locked FROM issues WHERE company=$1 AND tab=$2 AND id=$3', [parsed.company, tab, id]);
     if (!r.rows.length) return res.status(404).json({ error: 'Not found' });
+    if (isIssueApprovalLocked(r.rows[0])) return approvalLockedResponse(res);
     const images = (r.rows[0].images || []).filter((f) => f !== req.params.filename);
     try { fs.unlinkSync(path.join(UPLOADS_DIR, req.params.filename)); } catch {}
     await model.pool.query('UPDATE issues SET images=$1::jsonb WHERE company=$2 AND tab=$3 AND id=$4', [JSON.stringify(images), parsed.company, tab, id]);
@@ -369,6 +408,115 @@ async function importIssues(req, res) {
   }
 }
 
+async function listApprovals(req, res) {
+  try {
+    const user = await currentSessionUser(req);
+    if (!user) return res.json([]);
+    const company = String(req.query.company || '').trim();
+    const isAdmin = user.role === 'admin' || user.full;
+    const companies = company ? [company] : (user && user.companies) || [];
+    const rows = await approvalModel.listApprovals({ companies, isAdmin });
+    res.json(rows.filter((row) => canViewApprovalRecord(user, row)));
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+}
+
+async function createApproval(req, res) {
+  try {
+    const user = await requireApprovalRole(req, res, 'submitter');
+    if (!user) return;
+    const b = req.body || {};
+    const tabKeyValue = String(b.tab || '').trim();
+    if (!tabKeyValue) return res.status(400).json({ error: 'Missing tab' });
+    const parsed = model.parseTabParam(tabKeyValue);
+    if (!canUseApprovalCompany(user, parsed.company)) return res.status(403).json({ error: 'APPROVAL_COMPANY_FORBIDDEN' });
+    const created = await approvalModel.createApproval({
+      tabKey: tabKeyValue,
+      issue: { ...(b.issue || {}), requester: user.name || '' },
+      actor: user.name || '',
+    });
+    res.json(created);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+}
+
+async function markApprovalCrc(req, res) {
+  try {
+    const user = await requireApprovalRole(req, res, 'crc');
+    if (!user) return;
+    const id = parseInt(req.params.id, 10);
+    const approval = await approvalModel.getApproval(id);
+    if (!approval) return res.status(404).json({ error: 'Not found' });
+    if (!canUseApprovalCompany(user, approval.company)) return res.status(403).json({ error: 'APPROVAL_COMPANY_FORBIDDEN' });
+    const updated = await approvalModel.markCrc(id, user.name || '');
+    res.json(updated);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+}
+
+async function approveApproval(req, res) {
+  try {
+    const user = await requireApprovalRole(req, res, 'approver');
+    if (!user) return;
+    const id = parseInt(req.params.id, 10);
+    const approval = await approvalModel.getApproval(id);
+    if (!approval) return res.status(404).json({ error: 'Not found' });
+    if (!canUseApprovalCompany(user, approval.company)) return res.status(403).json({ error: 'APPROVAL_COMPANY_FORBIDDEN' });
+    const updated = await approvalModel.approveAndCreateIssue(id, user.name || '');
+    res.json(updated);
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+}
+
+async function updateApproval(req, res) {
+  try {
+    const user = await currentSessionUser(req);
+    if (!user) return res.status(403).json({ error: 'APPROVAL_FORBIDDEN' });
+    const id = parseInt(req.params.id, 10);
+    const approval = await approvalModel.getApproval(id);
+    if (!approval) return res.status(404).json({ error: 'Not found' });
+    if (!canUseApprovalCompany(user, approval.company)) return res.status(403).json({ error: 'APPROVAL_COMPANY_FORBIDDEN' });
+    if (!canEditApprovalRecord(user, approval)) return res.status(403).json({ error: 'APPROVAL_EDIT_FORBIDDEN' });
+    res.json(await approvalModel.updateApprovalIssue(id, req.body.issue || {}));
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+}
+
+async function deleteApproval(req, res) {
+  try {
+    const user = await currentSessionUser(req);
+    if (!user) return res.status(403).json({ error: 'APPROVAL_FORBIDDEN' });
+    const id = parseInt(req.params.id, 10);
+    const approval = await approvalModel.getApproval(id);
+    if (!approval) return res.status(404).json({ error: 'Not found' });
+    if (!canUseApprovalCompany(user, approval.company)) return res.status(403).json({ error: 'APPROVAL_COMPANY_FORBIDDEN' });
+    if (!canDeleteApprovalRecord(user, approval)) return res.status(403).json({ error: 'APPROVAL_DELETE_FORBIDDEN' });
+    res.json(await approvalModel.deleteApproval(id));
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+}
+
+async function rejectApproval(req, res) {
+  try {
+    const user = await currentSessionUser(req);
+    if (!user) return res.status(403).json({ error: 'APPROVAL_FORBIDDEN' });
+    const id = parseInt(req.params.id, 10);
+    const approval = await approvalModel.getApproval(id);
+    if (!approval) return res.status(404).json({ error: 'Not found' });
+    if (!canUseApprovalCompany(user, approval.company)) return res.status(403).json({ error: 'APPROVAL_COMPANY_FORBIDDEN' });
+    if (!canRejectApprovalRecord(user, approval)) return res.status(403).json({ error: 'APPROVAL_REJECT_FORBIDDEN' });
+    res.json(await approvalModel.rejectApproval(id, { reason: req.body.reason || '', actor: user.name || '' }));
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+}
+
 async function login(req, res) {
   try {
     const { username, password } = req.body;
@@ -386,7 +534,7 @@ async function login(req, res) {
     );
     if (r.rows.length) {
       const u = r.rows[0];
-      const user = { ok: true, id: u.id, role: u.role || 'viewer', name: u.name, tabs: u.tabs || {}, companies: u.companies || [] };
+      const user = { ok: true, id: u.id, role: u.role || 'viewer', name: u.name, tabs: u.tabs || {}, companies: u.companies || [], approvalRoles: u.approval_roles || {} };
       setLoginSession(res, { id: u.id, name: u.name, role: u.role || 'viewer' });
       return res.json(user);
     }
@@ -436,7 +584,7 @@ async function getCredentials(req, res) {
 
 async function listUsers(req, res) {
   try {
-    const r = await model.pool.query('SELECT id,name,email,role,password,tabs,companies FROM users ORDER BY id');
+    const r = await model.pool.query('SELECT id,name,email,role,password,tabs,companies,approval_roles FROM users ORDER BY id');
     res.json(r.rows.map(model.safeUser));
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -445,7 +593,7 @@ async function listUsers(req, res) {
 
 async function createUser(req, res) {
   try {
-    const { name, email, role, tabs, password, companies } = req.body;
+    const { name, email, role, tabs, password, companies, approvalRoles } = req.body;
     if (!name || !email) return res.status(400).json({ error: 'name and email required' });
     const isAdmin = role === 'admin';
     const tabPerms = tabs || {};
@@ -453,8 +601,8 @@ async function createUser(req, res) {
       if (!tabPerms[t]) tabPerms[t] = { read: true, create: isAdmin, write: isAdmin, delete: isAdmin };
     });
     const r = await model.pool.query(
-      'INSERT INTO users(name,email,role,password,tabs,companies) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,name,email,role,password,tabs,companies',
-      [name, email, role || 'viewer', password || '', JSON.stringify(tabPerms), JSON.stringify(companies || [])],
+      'INSERT INTO users(name,email,role,password,tabs,companies,approval_roles) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,name,email,role,password,tabs,companies,approval_roles',
+      [name, email, role || 'viewer', password || '', JSON.stringify(tabPerms), JSON.stringify(companies || []), JSON.stringify(approvalRoles || {})],
     );
     res.json(model.safeUser(r.rows[0]));
   } catch (e) {
@@ -465,7 +613,7 @@ async function createUser(req, res) {
 async function updateUser(req, res) {
   try {
     const id = parseInt(req.params.id, 10);
-    const cur = await model.pool.query('SELECT id,name,email,role,password,tabs,companies FROM users WHERE id=$1', [id]);
+    const cur = await model.pool.query('SELECT id,name,email,role,password,tabs,companies,approval_roles FROM users WHERE id=$1', [id]);
     if (!cur.rows.length) return res.status(404).json({ error: 'Not found' });
 
     const b = req.body || {};
@@ -476,12 +624,13 @@ async function updateUser(req, res) {
     if ('role' in b) { vals.push(b.role); sets.push(`role=$${vals.length}`); }
     if ('tabs' in b) { vals.push(JSON.stringify(b.tabs || {})); sets.push(`tabs=$${vals.length}::jsonb`); }
     if ('companies' in b) { vals.push(JSON.stringify(b.companies || [])); sets.push(`companies=$${vals.length}::jsonb`); }
+    if ('approvalRoles' in b) { vals.push(JSON.stringify(b.approvalRoles || {})); sets.push(`approval_roles=$${vals.length}::jsonb`); }
     if (b.password !== undefined && b.password !== '') { vals.push(b.password); sets.push(`password=$${vals.length}`); }
     if (sets.length) {
       vals.push(id);
       await model.pool.query(`UPDATE users SET ${sets.join(',')} WHERE id=$${vals.length}`, vals);
     }
-    const r = await model.pool.query('SELECT id,name,email,role,password,tabs,companies FROM users WHERE id=$1', [id]);
+    const r = await model.pool.query('SELECT id,name,email,role,password,tabs,companies,approval_roles FROM users WHERE id=$1', [id]);
     res.json(model.safeUser(r.rows[0]));
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -507,6 +656,9 @@ async function testTelegram(req, res) {
 
 module.exports = {
   addIssueImages,
+  approveApproval,
+  createApproval,
+  deleteApproval,
   createIssue,
   createTab,
   createUser,
@@ -521,12 +673,16 @@ module.exports = {
   getSession,
   health,
   importIssues,
+  listApprovals,
   listUsers,
   login,
   logout,
+  markApprovalCrc,
+  rejectApproval,
   renameTab,
   testTelegram,
   updateIssue,
+  updateApproval,
   updateOptions,
   updatePassword,
   updateUser,
