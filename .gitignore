@@ -70,6 +70,13 @@ web_modules/
 .env.*
 !.env.example
 
+# Local runtime data and backups
+backups/
+uploads/
+data.json
+data.json.before_restore_*
+*.bak.js
+
 # parcel-bundler cache (https://parceljs.org/)
 .cache
 .parcel-cache

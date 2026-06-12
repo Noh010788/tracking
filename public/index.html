@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="lo">
 <head>
 <meta charset="UTF-8">
@@ -24,6 +24,9 @@ body{font-family:'IBM Plex Sans',sans-serif;background:var(--bg);color:var(--tex
 .logo{font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:500;letter-spacing:.06em}
 .logo span{color:#fbbf24}
 .topbar-right{display:flex;gap:8px;align-items:center}
+.topbar-company{font-size:12px;font-family:inherit;padding:5px 10px;border:1px solid #ffffff35;border-radius:6px;background:#ffffff12;color:#fff;min-width:132px}
+.topbar-company:focus{outline:none;border-color:#ffffff90}
+.topbar-company option{color:var(--text);background:var(--surface)}
 .lang-sw{display:flex;background:#ffffff18;border-radius:6px;overflow:hidden;border:1px solid #ffffff25}
 .lbtn{padding:4px 10px;font-size:11px;font-weight:600;cursor:pointer;color:#fff9;background:none;border:none;font-family:inherit;transition:all .15s}
 .lbtn.active{background:#ffffff28;color:#fff}
@@ -142,6 +145,7 @@ tr:hover td{background:#fafaf8}
 .modal-title{font-size:15px;font-weight:600}
 .modal-close{background:none;border:none;font-size:18px;cursor:pointer;color:var(--text2);padding:2px 6px;border-radius:4px}
 .modal-close:hover{background:var(--surface2)}
+.dashboard-export-btn{margin-left:auto;margin-right:12px}
 
 /* Media Preview Modal */
 .media-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-top:12px}
@@ -227,8 +231,10 @@ tr:hover td{background:#fafaf8}
     </div>
     <button class="tbtn" onclick="openDashboard()">📊 Dashboard</button>
     <button class="tbtn" onclick="requireAuth('create',openImport)">⬆ Import</button>
+    <button class="tbtn" onclick="exportDashboardExcel()">⬇ Export Excel</button>
     <button class="tbtn" onclick="openSettings()">⚙ Options</button>
     <button class="tbtn" onclick="openUsers()">👥 Users</button>
+    <select id="fCompany" class="topbar-company" onchange="handleCompanyFilterChange()"><option value="">ທຸກ Company</option></select>
     <!-- User chip shown when logged in, login btn when not -->
     <div id="userChipWrap" style="display:none">
       <div class="user-chip">
@@ -327,9 +333,13 @@ tr:hover td{background:#fafaf8}
       <button class="modal-close" onclick="closeModal('issueModal')">✕</button>
     </div>
     <div class="g3">
+      <div class="fr"><label>Company</label><select id="f-company"></select></div>
       <div class="fr"><label>Part</label><select id="f-part"></select></div>
       <div class="fr"><label>Priority</label><select id="f-priority"></select></div>
+    </div>
+    <div class="g3">
       <div class="fr"><label>Status</label><select id="f-status"></select></div>
+      <div class="fr"><label>Category</label><select id="f-category"></select></div>
     </div>
     <div class="fr"><label>Issue (EN)</label><textarea id="f-issueEN" placeholder="English..."></textarea></div>
     <div class="fr"><label>Issue (TH)</label><textarea id="f-issueTH" placeholder="ภาษาไทย..."></textarea></div>
@@ -358,7 +368,6 @@ tr:hover td{background:#fafaf8}
       </div>
     </div>
     <div class="g2">
-      <div class="fr"><label>Category</label><select id="f-category"></select></div>
       <div class="fr"><label>Test Date (dd/mm/yyyy)</label>
         <div style="position:relative;display:flex;align-items:center">
           <input type="text" id="f-testDate" class="date-modal-input" placeholder="dd/mm/yyyy" maxlength="10" oninput="formatDateInput(this)" autocomplete="off">
@@ -426,8 +435,15 @@ tr:hover td{background:#fafaf8}
     <div class="sec">Categories</div>
     <div class="tag-list" id="tagsCat"></div>
     <div class="tag-row"><input type="text" id="newCat" placeholder="ເພີ່ມ Category..." onkeydown="if(event.key==='Enter')addTag('categories')"><button class="btn btn-primary btn-sm" onclick="addTag('categories')">+ ເພີ່ມ</button></div>
+    <div class="sec">Companies</div>
+    <div class="tag-list" id="tagsCompany"></div>
+    <div class="tag-row"><input type="text" id="newCompany" placeholder="ເພີ່ມ Company..." onkeydown="if(event.key==='Enter')addTag('companies')"><button class="btn btn-primary btn-sm" onclick="addTag('companies')">+ ເພີ່ມ</button></div>
     <div class="sec">ເພີ່ມ Tab ໃໝ່</div>
     <div class="tag-row"><input type="text" id="newTab" placeholder="ຊື່ Tab..."><button class="btn btn-primary btn-sm" onclick="addNewTab()">+ ສ້າງ</button></div>
+    <div class="sec">Manage Tabs</div>
+    <div style="overflow-x:auto;border:1px solid var(--border);border-radius:8px">
+      <table class="user-table" id="tabManageTable"></table>
+    </div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:1.25rem">
       <button class="btn btn-ghost" onclick="closeModal('settingsModal')">ຍົກເລີກ</button>
       <button class="btn btn-primary" onclick="saveSettings()">✓ ບັນທຶກ</button>
@@ -469,6 +485,11 @@ tr:hover td{background:#fafaf8}
         <thead><tr><th>Tab</th><th>Read</th><th>Create</th><th>Write</th><th>Delete</th></tr></thead>
         <tbody id="permBody"></tbody>
       </table></div>
+      <div class="sec">Companies</div>
+      <div class="perm-wrap"><table class="perm-table" id="companyPermTable">
+        <thead><tr><th>Company</th><th>Visible</th></tr></thead>
+        <tbody id="companyPermBody"></tbody>
+      </table></div>
       <div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end">
         <button class="btn btn-ghost btn-sm" onclick="cancelUserForm()">ຍົກເລີກ</button>
         <button class="btn btn-primary btn-sm" onclick="saveUser()">ບັນທຶກ User</button>
@@ -497,7 +518,7 @@ tr:hover td{background:#fafaf8}
       <button class="modal-close" onclick="closeModal('importModal')">✕</button>
     </div>
     <p style="font-size:12px;color:var(--text2);margin-bottom:1rem;line-height:1.7">Tab: <strong id="importTabLabel"></strong><br>
-    Columns: <code style="font-size:11px;background:var(--surface2);padding:2px 6px;border-radius:4px">Part · Priority · Status · Issue (EN) · Issue (TH) · Issue (LA) · Start Date · End Date · Done Date · Test Date · Category · Requester · Dev By · Fixed By · Remark</code></p>
+    Columns: <code style="font-size:11px;background:var(--surface2);padding:2px 6px;border-radius:4px">Company · Part · Priority · Status · Issue (EN) · Issue (TH) · Issue (LA) · Start Date · End Date · Done Date · Test Date · Category · Requester · Dev By · Fixed By · Remark</code></p>
     <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()"
       ondrop="handleDrop(event)" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')">
       <div style="font-size:28px;margin-bottom:8px">📂</div>
@@ -594,7 +615,48 @@ function canRead(tab){
   const p=currentUser.tabs && currentUser.tabs[tab];
   return !!(p && p.read);
 }
-function visibleTabs(){ return (state.tabs||[]).filter(t=>canRead(t)); }
+function visibleTabs(){
+  const selected=selectedCompany();
+  const companies=allowedCompanies();
+  return (state.tabs||[]).filter(t=>canRead(t)&&companies.includes(tabCompany(t))&&(!selected||tabCompany(t)===selected));
+}
+function allowedCompanies(){
+  const companies=state.options.companies||[];
+  if(isFullAccess()||!currentUser)return companies;
+  return (currentUser.companies||[]).filter(c=>companies.includes(c));
+}
+function canSeeCompany(company){
+  if(isFullAccess()||!currentUser)return true;
+  return (currentUser.companies||[]).includes(company||'');
+}
+function tabCompany(tab){
+  return (state.tabMeta&&state.tabMeta[tab]&&state.tabMeta[tab].company)||String(tab||'').split('::')[0]||'';
+}
+function tabLabel(tab){
+  return (state.tabMeta&&state.tabMeta[tab]&&state.tabMeta[tab].name)||String(tab||'').split('::').slice(1).join('::')||String(tab||'');
+}
+function tabKey(company,name){return `${company||''}::${name||''}`;}
+function visibleIssues(tab){
+  return(state.issues[tab]||[]).filter(r=>canSeeCompany(r.company||''));
+}
+function selectedCompany(){
+  return document.getElementById('fCompany')?.value||'';
+}
+function companyFilteredIssues(tab){
+  const c=selectedCompany();
+  return visibleIssues(tab).filter(r=>!c||(r.company||'')===c);
+}
+function handleCompanyFilterChange(){
+  currentTab='';
+  renderTabs();
+  renderTable();
+  if(document.getElementById('dashboardModal')?.classList.contains('open'))openDashboard();
+}
+function exportDashboardExcel(){
+  const company=selectedCompany();
+  const url=company?`/api/export/dashboard.xlsx?company=${encodeURIComponent(company)}`:'/api/export/dashboard.xlsx';
+  window.location.href=url;
+}
 // if currentTab is no longer visible to this user, fall back to the first visible tab
 function ensureTab(){ const v=visibleTabs(); if(!v.includes(currentTab)) currentTab=v[0]||''; }
 // admin-only screens (Users / Options) — master admin only
@@ -621,7 +683,7 @@ async function submitAuth(){
     const res=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:user,password:pass})});
     const d=await res.json();
     if(d.ok){
-      currentUser={name:d.name||user,role:d.role||'viewer',tabs:d.tabs||{},full:(d.tabs===null)};
+      currentUser={id:d.id,name:d.name||user,role:d.role||'viewer',tabs:d.tabs||{},companies:d.companies||[],full:(d.tabs===null)};
       isAdmin=isFullAccess();adminName=currentUser.name;
       try{sessionStorage.setItem('cr_user2',JSON.stringify(currentUser));}catch(e){}
       closeModal('authModal');updateAuthUI();renderTabs();renderTable();
@@ -633,14 +695,40 @@ async function submitAuth(){
   }catch(e){document.getElementById('authError').textContent='ເຊື່ອມຕໍ່ບໍ່ໄດ້';}
 }
 
-function logout(){
+async function logout(){
   currentUser=null;isAdmin=false;adminName='';
   try{sessionStorage.removeItem('cr_user2');}catch(e){}
+  try{await fetch('/api/auth/logout',{method:'POST'});}catch(e){}
   updateAuthUI();renderTabs();renderTable();toast('Logged out');
 }
 
-function restoreSession(){
-  try{const s=sessionStorage.getItem('cr_user2');if(s){currentUser=JSON.parse(s);isAdmin=isFullAccess();adminName=currentUser.name;}}catch(e){}
+async function restoreSession(){
+  try{
+    const res=await fetch('/api/auth/session');
+    const d=await res.json();
+    if(d&&d.ok){
+      currentUser={id:d.id,name:d.name||'User',role:d.role||'viewer',tabs:d.tabs||{},companies:d.companies||[],full:(d.tabs===null)};
+      isAdmin=isFullAccess();adminName=currentUser.name;
+      try{sessionStorage.setItem('cr_user2',JSON.stringify(currentUser));}catch(e){}
+      return;
+    }
+  }catch(e){}
+  try{
+    const s=sessionStorage.getItem('cr_user2');
+    if(s){
+      currentUser=JSON.parse(s);
+      if(!currentUser.full){
+        const fresh=(state.users||[]).find(u=>(currentUser.id&&u.id===currentUser.id)||u.name===currentUser.name);
+        if(fresh){
+          currentUser={...currentUser,role:fresh.role||currentUser.role,tabs:fresh.tabs||currentUser.tabs||{},companies:fresh.companies||[]};
+          sessionStorage.setItem('cr_user2',JSON.stringify(currentUser));
+        }else if(!Array.isArray(currentUser.companies)){
+          currentUser.companies=[];
+        }
+      }
+      isAdmin=isFullAccess();adminName=currentUser.name;
+    }
+  }catch(e){}
 }
 
 function updateAuthUI(){
@@ -674,7 +762,7 @@ function requireAuth(action,cb){
 }
 
 // ── State ─────────────────────────────────────────────────────────────────────
-let state={tabs:[],options:{parts:{},priorities:[],statuses:[],categories:[]},issues:{},users:[]};
+let state={tabs:[],tabMeta:{},options:{parts:{},priorities:[],statuses:[],categories:[],companies:[]},issues:{},users:[]};
 let currentTab='',lang='en',editingUserId=null,previewRowId=null;
 
 // ── Category colours ──────────────────────────────────────────────────────────
@@ -683,7 +771,7 @@ function getCat(c){return CAT_COLS[c]||getPC(c||'—');}
 
 // ── Column show/hide ──────────────────────────────────────────────────────────
 const COL_DEFS=[
-  {key:'no',label:'No'},{key:'category',label:'Category'},{key:'part',label:'Part'},
+  {key:'no',label:'No'},{key:'company',label:'Company'},{key:'category',label:'Category'},{key:'part',label:'Part'},
   {key:'priority',label:'Priority'},{key:'status',label:'Status'},{key:'issue',label:'Issue'},
   {key:'start',label:'Start Date'},{key:'end',label:'End Date'},{key:'done',label:'Done Date'},
   {key:'test',label:'Test Date'},{key:'requester',label:'Requester'},{key:'devBy',label:'Dev By'},{key:'fixedBy',label:'Fixed By'},
@@ -706,8 +794,10 @@ function showAllCols(){ colHidden={}; try{localStorage.setItem('cr_colHidden','{
 async function boot(){
   const r=await fetch('/api/data');state=await r.json();
   if(!state.users)state.users=[];
-  if(state.tabs.length)currentTab=state.tabs[0];
-  restoreSession();updateAuthUI();
+  if(!state.tabMeta)state.tabMeta={};
+  (state.tabs||[]).forEach(t=>{if(!state.tabMeta[t])state.tabMeta[t]={company:tabCompany(t),name:tabLabel(t)};});
+  await restoreSession();updateAuthUI();
+  ensureTab();
   renderTabs();renderTable();
 }
 
@@ -721,7 +811,7 @@ function renderTabs(){
   const vis=visibleTabs();
   document.getElementById('mainTabs').innerHTML=vis.map(t=>
     `<div class="main-tab ${t===currentTab?'active':''}" onclick="switchTab('${t.replace(/'/g,"\\'")}')">
-      ${t}<span class="tab-cnt">${(state.issues[t]||[]).length}</span>
+      ${tabLabel(t)}<span class="tab-cnt">${companyFilteredIssues(t).length}</span>
     </div>`).join('')
     ||'<div style="padding:12px 20px;font-size:12px;color:var(--text3)">ບໍ່ມີ tab ທີ່ທ່ານມີສິດເຫັນ</div>';
 }
@@ -733,7 +823,7 @@ function switchTab(t){
 
 // ── Stats ─────────────────────────────────────────────────────────────────────
 function renderStats(){
-  const all=state.issues[currentTab]||[];
+  const all=companyFilteredIssues(currentTab);
   const cn=f=>all.filter(f).length;
   const pending=cn(r=>r.status==='PENDING'),inprog=cn(r=>r.status==='IN PROGRESS'),done=cn(r=>r.status==='DONE'),cancelled=cn(r=>r.status==='CANCELLED'),urgent=cn(r=>r.priority==='Urgent'),normal=cn(r=>r.priority==='Normal'),low=cn(r=>r.priority==='Low');
   document.getElementById('statsOuter').innerHTML=`
@@ -755,11 +845,12 @@ function renderTable(){
   ensureTab();
   updateFilters();renderStats();
   const rows=getFiltered();
-  document.getElementById('resultInfo').textContent=`${rows.length} / ${(state.issues[currentTab]||[]).length} rows`;
+  document.getElementById('resultInfo').textContent=`${rows.length} / ${companyFilteredIssues(currentTab).length} rows`;
 
   const issLabel=lang==='en'?'Issue (EN)':lang==='th'?'Issue (TH)':'Issue (LA)';
   const headerHtml={
     no:'<th style="width:30px;text-align:center">No</th>',
+    company:'<th style="width:110px">Company</th>',
     category:'<th style="width:120px">Category</th>',
     part:'<th style="width:108px">Part</th>',
     priority:'<th style="width:98px">Priority</th>',
@@ -787,6 +878,7 @@ function renderTable(){
     const prOpts=state.options.priorities.map(p=>`<option${p===r.priority?' selected':''}>${p}</option>`).join('');
     const stOpts=state.options.statuses.map(s=>`<option${s===r.status?' selected':''}>${s}</option>`).join('');
     const catOpts=`<option value=""></option>`+(state.options.categories||[]).map(c=>`<option${c===r.category?' selected':''}>${c}</option>`).join('');
+    const companyOpts=[tabCompany(currentTab)].filter(Boolean).map(c=>`<option${c===(r.company||'')?' selected':''}>${c}</option>`).join('');
     const stBg=ST_BG[r.status]||'var(--c-pending-bg)',stC=ST_C[r.status]||'var(--c-pending)';
     const prBg=PR_BG[r.priority]||'var(--c-normal-bg)',prC=PR_C[r.priority]||'var(--c-normal)';
     const[cbg,cc]=getCat(r.category);
@@ -809,6 +901,7 @@ function renderTable(){
 
     const cell={
       no:`<td style="text-align:center"><div class="cell" style="color:var(--text3);font-size:11px;font-family:'IBM Plex Mono',monospace">${r.id}</div></td>`,
+      company:`<td><div class="cell"><select class="part-pill" style="background:#E7F3FA;color:#0B5F88" onchange="${canWrite?`pf(${r.id},'company',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${(r.company||'').replace(/'/g,"\\'")}'`}">${companyOpts}</select></div></td>`,
       category:`<td><div class="cell"><select class="part-pill" style="background:${cbg};color:${cc}" onchange="${canWrite?`pf(${r.id},'category',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${(r.category||'').replace(/'/g,"\\'")}'`}">${catOpts}</select></div></td>`,
       part:`<td><div class="cell"><select class="part-pill" style="background:${pbg};color:${pc}" onchange="${canWrite?`pf(${r.id},'part',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${r.part}'`}">${pOpts}</select></div></td>`,
       priority:`<td><div class="cell"><select class="badge-pill" style="background:${prBg};color:${prC}" onchange="${canWrite?`pf(${r.id},'priority',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${r.priority}'`}">${prOpts}</select></div></td>`,
@@ -865,6 +958,9 @@ function inRange(val,from,to){
 }
 
 function updateFilters(){
+  const companies=allowedCompanies();
+  const fCo=document.getElementById('fCompany');const c0=fCo.value;
+  fCo.innerHTML='<option value="">ທຸກ Company</option>'+companies.map(c=>`<option${c===c0?' selected':''}>${c}</option>`).join('');
   const pts=state.options.parts[currentTab]||[];
   const fP=document.getElementById('fPart');const c1=fP.value;
   fP.innerHTML='<option value="">ທຸກ Part</option>'+pts.map(p=>`<option${p===c1?' selected':''}>${p}</option>`).join('');
@@ -876,11 +972,11 @@ function updateFilters(){
   fC.innerHTML='<option value="">ທຸກ Category</option>'+(state.options.categories||[]).map(p=>`<option${p===cc?' selected':''}>${p}</option>`).join('');
   // Dev By dropdown — unique values from current tab
   const fDB=document.getElementById('fDevBy');const c5=fDB.value;
-  const uniqueDB=[...new Set((state.issues[currentTab]||[]).map(r=>r.devBy||'').filter(Boolean))].sort();
+  const uniqueDB=[...new Set(companyFilteredIssues(currentTab).map(r=>r.devBy||'').filter(Boolean))].sort();
   fDB.innerHTML='<option value="">ທຸກ Dev By</option>'+uniqueDB.map(v=>`<option${v===c5?' selected':''}>${v}</option>`).join('');
   // Fixed By dropdown — unique values from current tab
   const fFB=document.getElementById('fFixedBy');const c4=fFB.value;
-  const uniqueFB=[...new Set((state.issues[currentTab]||[]).map(r=>r.fixedBy||'').filter(Boolean))].sort();
+  const uniqueFB=[...new Set(companyFilteredIssues(currentTab).map(r=>r.fixedBy||'').filter(Boolean))].sort();
   fFB.innerHTML='<option value="">ທຸກ Fixed By</option>'+uniqueFB.map(v=>`<option${v===c4?' selected':''}>${v}</option>`).join('');
 }
 
@@ -891,14 +987,14 @@ function getFiltered(){
   const efRaw=document.getElementById('fEndFrom').value,etRaw=document.getElementById('fEndTo').value;
   // Convert dd/mm/yyyy filter inputs to iso for comparison
   const sf=dmyToIso(sfRaw),st=dmyToIso(stRaw),ef=dmyToIso(efRaw),et=dmyToIso(etRaw);
-  return(state.issues[currentTab]||[]).filter(r=>{
+  return companyFilteredIssues(currentTab).filter(r=>{
     if(fp&&r.part!==fp)return false;
     if(fs&&r.status!==fs)return false;
     if(fpr&&r.priority!==fpr)return false;
     if(fcat&&(r.category||'')!==fcat)return false;
     if(fdb&&(r.devBy||'')!==fdb)return false;
     if(ffb&&(r.fixedBy||'')!==ffb)return false;
-    if(q&&![r.issueEN,r.issueTH,r.issueLA,r.remark,r.requester,r.devBy,r.fixedBy,r.category,String(r.id)].some(s=>(s||'').toLowerCase().includes(q)))return false;
+    if(q&&![r.company,r.issueEN,r.issueTH,r.issueLA,r.remark,r.requester,r.devBy,r.fixedBy,r.category,String(r.id)].some(s=>(s||'').toLowerCase().includes(q)))return false;
     if((sf||st)&&!inRange(r.start,sf,st))return false;
     if((ef||et)&&!inRange(r.end,ef,et))return false;
     return true;
@@ -911,7 +1007,7 @@ async function pf(id,field,val){
   if(!row)return;
   row[field]=(val||'').trim();
   await fetch(`/api/issues/${encodeURIComponent(currentTab)}/${id}${actorQ()}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(row)});
-  if(['part','priority','status'].includes(field))renderTable();else renderStats();
+  if(['company','part','priority','status'].includes(field))renderTable();else renderStats();
 }
 
 async function deleteIssue(id){
@@ -922,6 +1018,8 @@ async function deleteIssue(id){
 }
 
 function openAddModal(){
+  const companies=[tabCompany(currentTab)].filter(Boolean);
+  document.getElementById('f-company').innerHTML=companies.map(c=>`<option>${c}</option>`).join('');
   document.getElementById('f-part').innerHTML=(state.options.parts[currentTab]||[]).map(p=>`<option>${p}</option>`).join('');
   document.getElementById('f-priority').innerHTML=state.options.priorities.map(p=>`<option>${p}</option>`).join('');
   document.getElementById('f-status').innerHTML=state.options.statuses.map(s=>`<option>${s}</option>`).join('');
@@ -935,7 +1033,7 @@ function openAddModal(){
 }
 
 async function saveIssue(){
-  const payload={part:document.getElementById('f-part').value,priority:document.getElementById('f-priority').value,status:document.getElementById('f-status').value,issueEN:document.getElementById('f-issueEN').value.trim(),issueTH:document.getElementById('f-issueTH').value.trim(),issueLA:document.getElementById('f-issueLA').value.trim(),start:dmyToIso(document.getElementById('f-start').value),end:dmyToIso(document.getElementById('f-end').value),doneDate:dmyToIso(document.getElementById('f-doneDate').value),testDate:dmyToIso(document.getElementById('f-testDate').value),category:document.getElementById('f-category').value,requester:document.getElementById('f-requester').value.trim(),devBy:document.getElementById('f-devBy').value.trim(),fixedBy:document.getElementById('f-fixedBy').value.trim(),remark:document.getElementById('f-remark').value.trim()};
+  const payload={company:document.getElementById('f-company').value,part:document.getElementById('f-part').value,priority:document.getElementById('f-priority').value,status:document.getElementById('f-status').value,issueEN:document.getElementById('f-issueEN').value.trim(),issueTH:document.getElementById('f-issueTH').value.trim(),issueLA:document.getElementById('f-issueLA').value.trim(),start:dmyToIso(document.getElementById('f-start').value),end:dmyToIso(document.getElementById('f-end').value),doneDate:dmyToIso(document.getElementById('f-doneDate').value),testDate:dmyToIso(document.getElementById('f-testDate').value),category:document.getElementById('f-category').value,requester:document.getElementById('f-requester').value.trim(),devBy:document.getElementById('f-devBy').value.trim(),fixedBy:document.getElementById('f-fixedBy').value.trim(),remark:document.getElementById('f-remark').value.trim()};
   if(!payload.issueEN&&!payload.issueTH&&!payload.issueLA){alert('ກະລຸນາໃສ່ Issue ຢ່າງໜ້ອຍ 1 ພາສາ');return;}
   const res=await fetch(`/api/issues/${encodeURIComponent(currentTab)}${actorQ()}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   const nr=await res.json();
@@ -1023,17 +1121,18 @@ function closeLightboxClick(e){if(e.target===document.getElementById('lightbox')
 let ss={};
 function openSettings(){
   if(!isAdminUser()){requireAuth('admin',openSettings);return;}
-  ss=JSON.parse(JSON.stringify({parts:state.options.parts,priorities:[...state.options.priorities],statuses:[...state.options.statuses],categories:[...(state.options.categories||[])]}));
-  document.getElementById('settingsTabLabel').textContent=currentTab;
+  ss=JSON.parse(JSON.stringify({parts:state.options.parts,priorities:[...state.options.priorities],statuses:[...state.options.statuses],categories:[...(state.options.categories||[])],companies:[...(state.options.companies||[])]}));
+  document.getElementById('settingsTabLabel').textContent=`${tabCompany(currentTab)} / ${tabLabel(currentTab)}`;
   renderTagEditors();document.getElementById('settingsModal').classList.add('open');
 }
-function renderTagEditors(){renderTags('tagsParts',ss.parts[currentTab]||[],'parts');renderTags('tagsPrio',ss.priorities,'priorities');renderTags('tagsStatus',ss.statuses,'statuses');renderTags('tagsCat',ss.categories,'categories');}
+function renderTagEditors(){renderTags('tagsParts',ss.parts[currentTab]||[],'parts');renderTags('tagsPrio',ss.priorities,'priorities');renderTags('tagsStatus',ss.statuses,'statuses');renderTags('tagsCat',ss.categories,'categories');renderTags('tagsCompany',ss.companies,'companies');renderTabManager();}
 function renderTags(cid,items,type){
   document.getElementById(cid).innerHTML=items.map((item,i)=>{
     let bg,c;
     if(type==='statuses'){bg=ST_BG[item]||'#eee';c=ST_C[item]||'#333';}
     else if(type==='priorities'){bg=PR_BG[item]||'#eee';c=PR_C[item]||'#333';}
     else if(type==='categories'){const[cb,cc]=getCat(item);bg=cb;c=cc;}
+    else if(type==='companies'){bg='#E7F3FA';c='#0B5F88';}
     else{const[pb,pc]=getPC(item);bg=pb;c=pc;}
     return`<span class="tag-item" style="background:${bg};color:${c}">${item}<button class="tag-del" onclick="removeTag('${type}',${i})">×</button></span>`;
   }).join('')||'<span style="font-size:11px;color:#aaa;padding:4px">ຍັງບໍ່ມີ...</span>';
@@ -1042,25 +1141,83 @@ function removeTag(type,idx){
   if(type==='parts'){const a=ss.parts[currentTab]||[];a.splice(idx,1);ss.parts[currentTab]=a;}
   else if(type==='priorities')ss.priorities.splice(idx,1);
   else if(type==='categories')ss.categories.splice(idx,1);
+  else if(type==='companies')ss.companies.splice(idx,1);
   else ss.statuses.splice(idx,1);
   renderTagEditors();
 }
 function addTag(type){
-  const ids={parts:'newPart',priorities:'newPrio',statuses:'newStatus',categories:'newCat'};
+  const ids={parts:'newPart',priorities:'newPrio',statuses:'newStatus',categories:'newCat',companies:'newCompany'};
   const el=document.getElementById(ids[type]);const raw=el.value.trim();if(!raw)return;
-  const val=(type==='priorities'||type==='categories')?raw:raw.toUpperCase();
+  const val=(type==='priorities'||type==='categories'||type==='companies')?raw:raw.toUpperCase();
   if(type==='parts'){if(!ss.parts[currentTab])ss.parts[currentTab]=[];if(!ss.parts[currentTab].includes(val))ss.parts[currentTab].push(val);}
   else if(type==='priorities'){if(!ss.priorities.includes(val))ss.priorities.push(val);}
   else if(type==='categories'){if(!ss.categories.includes(val))ss.categories.push(val);}
+  else if(type==='companies'){if(!ss.companies.includes(val))ss.companies.push(val);}
   else{if(!ss.statuses.includes(val))ss.statuses.push(val);}
   el.value='';renderTagEditors();
 }
 async function addNewTab(){
   const name=document.getElementById('newTab').value.trim();if(!name)return;
-  const res=await fetch('/api/tabs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+  const company=selectedCompany()||tabCompany(currentTab)||allowedCompanies()[0]||'';
+  if(!company){alert('ກະລຸນາເພີ່ມ ຫຼື ເລືອກ Company ກ່ອນ');return;}
+  const res=await fetch('/api/tabs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,company})});
   if(!res.ok){alert('Tab ນີ້ມີຢູ່ແລ້ວ');return;}
-  state.tabs.push(name);state.options.parts[name]=[];state.issues[name]=[];
-  document.getElementById('newTab').value='';toast('ສ້າງ Tab "'+name+'" ແລ້ວ');closeModal('settingsModal');switchTab(name);
+  const d=await res.json();
+  state.tabs.push(d.key);state.tabMeta[d.key]={company:d.company,name:d.name};state.options.parts[d.key]=[];state.issues[d.key]=[];
+  document.getElementById('newTab').value='';toast('ສ້າງ Tab "'+name+'" ແລ້ວ');closeModal('settingsModal');switchTab(d.key);
+}
+
+function renderTabManager(){
+  const table=document.getElementById('tabManageTable');if(!table)return;
+  table.innerHTML=`<thead><tr><th>Tab</th><th style="text-align:center">Issues</th><th style="width:150px;text-align:right">Action</th></tr></thead><tbody>${
+    (visibleTabs()||[]).map(t=>{
+      const count=(state.issues[t]||[]).length;
+      const locked=count>0?'title="ມີ issue ແລ້ວ ແກ້ໄຂ ຫລື ລົບບໍໄດ້ !"':'';
+      return`<tr><td style="font-weight:600">${tabLabel(t)} <span style="font-size:10px;color:var(--text3)">(${tabCompany(t)})</span></td><td style="text-align:center">${count}</td><td style="text-align:right;white-space:nowrap">
+        <button class="btn btn-ghost btn-sm" ${locked} onclick="renameTab('${t.replace(/'/g,"\\'")}')">✎ ແກ້</button>
+        <button class="btn btn-danger btn-sm" ${locked} onclick="deleteTab('${t.replace(/'/g,"\\'")}')">✕ ລຶບ</button>
+      </td></tr>`;
+    }).join('')
+  }</tbody>`;
+}
+
+function showTabLockedMessage(){
+  const msg='ມີ issue ແລ້ວ ແກ້ໄຂ ຫລື ລົບບໍໄດ້ !';
+  toast(msg);
+  alert(msg);
+}
+
+async function renameTab(oldName){
+  const count=(state.issues[oldName]||[]).length;
+  if(count>0){showTabLockedMessage();return;}
+  const name=prompt('ຊື່ Tab ໃໝ່',tabLabel(oldName));
+  if(!name||name.trim()===tabLabel(oldName))return;
+  const res=await fetch(`/api/tabs/${encodeURIComponent(oldName)}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name.trim()})});
+  const d=await res.json().catch(()=>({}));
+  if(!res.ok){alert(d.message||d.error||'Rename failed');return;}
+  const idx=state.tabs.indexOf(oldName);if(idx>=0)state.tabs[idx]=d.key;
+  state.tabMeta[d.key]={company:d.company,name:d.name};delete state.tabMeta[oldName];
+  state.options.parts[d.key]=state.options.parts[oldName]||[];delete state.options.parts[oldName];
+  state.issues[d.key]=state.issues[oldName]||[];delete state.issues[oldName];
+  state.users.forEach(u=>{if(u.tabs&&u.tabs[oldName]){u.tabs[d.key]=u.tabs[oldName];delete u.tabs[oldName];}});
+  if(currentTab===oldName)currentTab=d.key;
+  ss.parts[d.key]=ss.parts[oldName]||[];delete ss.parts[oldName];
+  document.getElementById('settingsTabLabel').textContent=`${tabCompany(currentTab)} / ${tabLabel(currentTab)}`;
+  renderTabs();renderTagEditors();renderTable();toast('ແກ້ຊື່ Tab ແລ້ວ');
+}
+
+async function deleteTab(name){
+  const count=(state.issues[name]||[]).length;
+  if(count>0){showTabLockedMessage();return;}
+  if(!confirm('ລຶບ Tab "'+name+'"?'))return;
+  const res=await fetch(`/api/tabs/${encodeURIComponent(name)}`,{method:'DELETE'});
+  const d=await res.json().catch(()=>({}));
+  if(!res.ok){alert(d.message||d.error||'Delete failed');return;}
+  state.tabs=state.tabs.filter(t=>t!==name);
+  delete state.tabMeta[name];delete state.options.parts[name];delete state.issues[name];delete ss.parts[name];
+  state.users.forEach(u=>{if(u.tabs)delete u.tabs[name];});
+  ensureTab();document.getElementById('settingsTabLabel').textContent=`${tabCompany(currentTab)} / ${tabLabel(currentTab)}`;
+  renderTabs();renderTagEditors();renderTable();toast('ລຶບ Tab ແລ້ວ');
 }
 async function saveSettings(){
   const tab=currentTab;
@@ -1068,7 +1225,8 @@ async function saveSettings(){
   await fetch('/api/options',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'priorities',values:ss.priorities})});state.options.priorities=ss.priorities;
   await fetch('/api/options',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'statuses',values:ss.statuses})});state.options.statuses=ss.statuses;
   await fetch('/api/options',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'categories',values:ss.categories})});state.options.categories=ss.categories;
-  closeModal('settingsModal');renderTable();toast('ບັນທຶກ Options ສຳເລັດ');
+  await fetch('/api/options',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'companies',values:ss.companies})});state.options.companies=ss.companies;
+  closeModal('settingsModal');renderTabs();renderTable();toast('ບັນທຶກ Options ສຳເລັດ');
 }
 
 // ── User Management ───────────────────────────────────────────────────────────
@@ -1085,30 +1243,39 @@ async function openUsers(){
 function renderUserTable(){
   const roleCls={admin:'role-admin',editor:'role-editor',viewer:'role-viewer'};
   document.getElementById('userTable').innerHTML=`
-    <thead><tr><th>ຊື່</th><th>Email</th><th>Role</th>${state.tabs.map(t=>`<th style="text-align:center;font-size:9px">${t}</th>`).join('')}<th style="width:70px"></th></tr></thead>
+    <thead><tr><th>ຊື່</th><th>Email</th><th>Role</th><th>Companies</th>${state.tabs.map(t=>`<th style="text-align:center;font-size:9px">${tabCompany(t)}<br>${tabLabel(t)}</th>`).join('')}<th style="width:70px"></th></tr></thead>
     <tbody>${state.users.map(u=>{
       const perms=state.tabs.map(t=>{const p=u.tabs&&u.tabs[t]||{};const icons=[p.read?'R':'·',p.create?'C':'·',p.write?'W':'·',p.delete?'D':'·'];return`<td style="text-align:center"><span style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--text2);letter-spacing:1px">${icons.join('')}</span></td>`;}).join('');
       const loginBadge=u.hasPassword?'<span title="login ໄດ້">🔑</span>':'<span title="ຍັງບໍ່ມີ password — login ບໍ່ໄດ້" style="opacity:.5">🚫</span>';
-      return`<tr><td style="font-weight:500">${loginBadge} ${u.name}</td><td style="color:var(--text2);font-size:11px">${u.email}</td><td><span class="role-badge ${roleCls[u.role]||'role-viewer'}">${u.role}</span></td>${perms}<td style="white-space:nowrap"><button class="btn btn-ghost btn-sm" style="padding:2px 7px" onclick="editUser(${u.id})">✎</button><button class="btn btn-danger btn-sm" style="padding:2px 7px" onclick="deleteUser(${u.id})">✕</button></td></tr>`;
+      const companyText=(u.companies||[]).join(', ')||'—';
+      return`<tr><td style="font-weight:500">${loginBadge} ${u.name}</td><td style="color:var(--text2);font-size:11px">${u.email}</td><td><span class="role-badge ${roleCls[u.role]||'role-viewer'}">${u.role}</span></td><td style="font-size:11px;color:var(--text2);max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${companyText}">${companyText}</td>${perms}<td style="white-space:nowrap"><button class="btn btn-ghost btn-sm" style="padding:2px 7px" onclick="editUser(${u.id})">✎</button><button class="btn btn-danger btn-sm" style="padding:2px 7px" onclick="deleteUser(${u.id})">✕</button></td></tr>`;
     }).join('')}</tbody>`;
 }
 
 function buildPermBody(tabPerms){
-  document.getElementById('permBody').innerHTML=state.tabs.map(t=>{
+  document.getElementById('permBody').innerHTML=state.tabs.map((t,i)=>{
     const p=tabPerms&&tabPerms[t]||{read:true,create:false,write:false,delete:false};
-    return`<tr><td>${t}</td><td><input type="checkbox" class="perm-cb" id="p_${t}_read" ${p.read?'checked':''}></td><td><input type="checkbox" class="perm-cb" id="p_${t}_create" ${p.create?'checked':''}></td><td><input type="checkbox" class="perm-cb" id="p_${t}_write" ${p.write?'checked':''}></td><td><input type="checkbox" class="perm-cb" id="p_${t}_delete" ${p.delete?'checked':''}></td></tr>`;
+    return`<tr><td>${tabCompany(t)} / ${tabLabel(t)}</td><td><input type="checkbox" class="perm-cb" id="p_${i}_read" ${p.read?'checked':''}></td><td><input type="checkbox" class="perm-cb" id="p_${i}_create" ${p.create?'checked':''}></td><td><input type="checkbox" class="perm-cb" id="p_${i}_write" ${p.write?'checked':''}></td><td><input type="checkbox" class="perm-cb" id="p_${i}_delete" ${p.delete?'checked':''}></td></tr>`;
   }).join('');
+}
+
+function buildCompanyPermBody(companyPerms){
+  const allowed=companyPerms||[];
+  document.getElementById('companyPermBody').innerHTML=(state.options.companies||[]).map((c,i)=>
+    `<tr><td>${c}</td><td><input type="checkbox" class="perm-cb" id="cp_${i}" data-company="${c.replace(/"/g,'&quot;')}" ${allowed.includes(c)?'checked':''}></td></tr>`
+  ).join('')||'<tr><td colspan="2" style="color:var(--text3);font-size:11px">ຍັງບໍ່ມີ company</td></tr>';
 }
 
 // Quick-fill the permission checkboxes based on role (admin can still tweak per-tab)
 function applyRolePreset(){
   const role=document.getElementById('u-role').value;
-  state.tabs.forEach(t=>{
-    const set=(k,v)=>{const el=document.getElementById(`p_${t}_${k}`);if(el)el.checked=v;};
+  state.tabs.forEach((t,i)=>{
+    const set=(k,v)=>{const el=document.getElementById(`p_${i}_${k}`);if(el)el.checked=v;};
     if(role==='admin'){set('read',true);set('create',true);set('write',true);set('delete',true);}
     else if(role==='editor'){set('read',true);set('create',true);set('write',true);set('delete',false);}
     else{set('read',true);set('create',false);set('write',false);set('delete',false);} // viewer
   });
+  (state.options.companies||[]).forEach((c,i)=>{const el=document.getElementById(`cp_${i}`);if(el)el.checked=true;});
 }
 
 function showAddUser(){
@@ -1116,7 +1283,7 @@ function showAddUser(){
   document.getElementById('u-name').value='';document.getElementById('u-email').value='';document.getElementById('u-role').value='viewer';
   document.getElementById('u-password').value='';
   document.getElementById('u-pwHint').textContent='ໃສ່ password ເພື່ອໃຫ້ user ນີ້ login ໄດ້';
-  buildPermBody(null);applyRolePreset();document.getElementById('userForm').style.display='block';document.getElementById('pwForm').style.display='none';
+  buildPermBody(null);buildCompanyPermBody(state.options.companies||[]);applyRolePreset();document.getElementById('userForm').style.display='block';document.getElementById('pwForm').style.display='none';
   document.getElementById('userForm').scrollIntoView({behavior:'smooth'});
 }
 
@@ -1129,6 +1296,7 @@ function editUser(id){
   document.getElementById('u-password').value='';
   document.getElementById('u-pwHint').textContent=u.hasPassword?'✓ ມີ password ແລ້ວ — ປ່ອຍວ່າງ = ບໍ່ປ່ຽນ':'⚠ ຍັງບໍ່ມີ password (login ບໍ່ໄດ້) — ໃສ່ເພື່ອຕັ້ງ';
   buildPermBody(u.tabs||{});
+  buildCompanyPermBody(u.companies||[]);
   document.getElementById('userForm').style.display='block';document.getElementById('pwForm').style.display='none';
   document.getElementById('userForm').scrollIntoView({behavior:'smooth'});
 }
@@ -1136,8 +1304,12 @@ function cancelUserForm(){document.getElementById('userForm').style.display='non
 
 function readPermForm(){
   const tabs={};
-  state.tabs.forEach(t=>{tabs[t]={read:document.getElementById(`p_${t}_read`)?.checked||false,create:document.getElementById(`p_${t}_create`)?.checked||false,write:document.getElementById(`p_${t}_write`)?.checked||false,delete:document.getElementById(`p_${t}_delete`)?.checked||false};});
+  state.tabs.forEach((t,i)=>{tabs[t]={read:document.getElementById(`p_${i}_read`)?.checked||false,create:document.getElementById(`p_${i}_create`)?.checked||false,write:document.getElementById(`p_${i}_write`)?.checked||false,delete:document.getElementById(`p_${i}_delete`)?.checked||false};});
   return tabs;
+}
+
+function readCompanyPermForm(){
+  return(state.options.companies||[]).filter((c,i)=>document.getElementById(`cp_${i}`)?.checked);
 }
 
 async function saveUser(){
@@ -1145,8 +1317,8 @@ async function saveUser(){
   const email=document.getElementById('u-email').value.trim();
   const role=document.getElementById('u-role').value;
   if(!name||!email){alert('ກະລຸນາໃສ່ຊື່ ແລະ Email');return;}
-  const tabs=readPermForm();const password=document.getElementById('u-password').value;
-  const payload={name,email,role,tabs,password};
+  const tabs=readPermForm();const companies=readCompanyPermForm();const password=document.getElementById('u-password').value;
+  const payload={name,email,role,tabs,companies,password};
   if(editingUserId){
     const res=await fetch(`/api/users/${editingUserId}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     const updated=await res.json();const idx=state.users.findIndex(u=>u.id===editingUserId);if(idx>=0)state.users[idx]=updated;
@@ -1184,7 +1356,7 @@ function openDashboard(){
   const pr={Urgent:0,Normal:0,Low:0};
   const devCount={},fixCount={};
   const perTab=tabs.map(t=>{
-    const arr=state.issues[t]||[];
+    const arr=companyFilteredIssues(t);
     const c={tab:t,total:arr.length,PENDING:0,'IN PROGRESS':0,DONE:0,CANCELLED:0,Urgent:0};
     arr.forEach(r=>{
       total++;
@@ -1214,7 +1386,7 @@ function openDashboard(){
   };
 
   const perTabRows=perTab.map(c=>`<tr>
-    <td style="font-weight:500">${c.tab}</td>
+    <td style="font-weight:500">${tabLabel(c.tab)} <span style="font-size:10px;color:var(--text3)">(${tabCompany(c.tab)})</span></td>
     <td style="text-align:center;font-weight:700">${c.total}</td>
     <td style="text-align:center;color:var(--c-pending)">${c.PENDING}</td>
     <td style="text-align:center;color:var(--c-inprog)">${c['IN PROGRESS']}</td>
@@ -1271,7 +1443,7 @@ function openDashboard(){
 
 // ── Import ────────────────────────────────────────────────────────────────────
 function openImport(){
-  document.getElementById('importTabLabel').textContent=currentTab;
+  document.getElementById('importTabLabel').textContent=`${tabCompany(currentTab)} / ${tabLabel(currentTab)}`;
   document.getElementById('importStatus').textContent='';document.getElementById('fileInput').value='';
   document.getElementById('importModal').classList.add('open');
 }
@@ -1290,7 +1462,7 @@ async function handleFile(file){
 }
 function downloadTemplate(e){
   e.preventDefault();
-  const ws=XLSX.utils.aoa_to_sheet([['Part','Priority','Status','Issue (EN)','Issue (TH)','Issue (LA)','Start Date','End Date','Done Date','Test Date','Category','Requester','Dev By','Fixed By','Remark']]);
+  const ws=XLSX.utils.aoa_to_sheet([['Company','Part','Priority','Status','Issue (EN)','Issue (TH)','Issue (LA)','Start Date','End Date','Done Date','Test Date','Category','Requester','Dev By','Fixed By','Remark']]);
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Issues');XLSX.writeFile(wb,'issue_template.xlsx');
 }
 

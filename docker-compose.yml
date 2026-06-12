@@ -37,6 +37,12 @@ services:
       - ./uploads:/app/uploads
       # frontend served live — ແກ້ index.html ແລ້ວ refresh ໄດ້ເລີຍ ບໍ່ຕ້ອງ rebuild
       - ./public:/app/public
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3005)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
 
 volumes:
   pgdata:

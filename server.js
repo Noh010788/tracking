@@ -1,15 +1,27 @@
-const express = require('express');
+﻿const express = require('express');
 const multer  = require('multer');
 const XLSX    = require('xlsx');
 const cors    = require('cors');
 const fs      = require('fs');
 const path    = require('path');
 const { Pool } = require('pg');
+const { createDashboardWorkbookBuffer } = require('./export-dashboard');
+const { tabKey, tabNameFromKey, tabCompanyFromKey, renameTabInUserPerms } = require('./tab-management');
+const {
+  COOKIE_NAME,
+  createSessionToken,
+  verifySessionToken,
+  parseCookies,
+  sessionCookie,
+  clearSessionCookie,
+} = require('./auth-session');
 
 const app      = express();
 const PORT     = process.env.PORT || 3005;
 const DATA_FILE= path.join(__dirname, 'data.json');   // legacy — used once for migration
 const UPLOADS  = path.join(__dirname, 'uploads');
+const SESSION_SECRET = process.env.SESSION_SECRET || process.env.TELEGRAM_BOT_TOKEN || 'issue-tracker-session-secret';
+const SESSION_TTL_SECONDS = parseInt(process.env.SESSION_TTL_SECONDS || `${60 * 60 * 12}`, 10) || 60 * 60 * 12;
 if (!fs.existsSync(UPLOADS)) fs.mkdirSync(UPLOADS, { recursive: true });
 
 const pool = new Pool({
@@ -53,11 +65,12 @@ const DEFAULT = {
     },
     priorities: ['Urgent','Normal','Low'],
     statuses:   ['PENDING','IN PROGRESS','DONE','CANCELLED'],
-    categories: ['Change Request','Staging Issue','Production Issue']
+    categories: ['Change Request','Staging Issue','Production Issue'],
+    companies: ['LOD']
   },
   users: [
-    { id:1, name:'Admin', email:'admin@cr.local', role:'admin', tabs: defaultTabPerms(TABS_DEFAULT) },
-    { id:2, name:'Viewer', email:'viewer@cr.local', role:'viewer', tabs: viewerTabPerms(TABS_DEFAULT) }
+    { id:1, name:'Admin', email:'admin@cr.local', role:'admin', tabs: defaultTabPerms(TABS_DEFAULT), companies: ['LOD'] },
+    { id:2, name:'Viewer', email:'viewer@cr.local', role:'viewer', tabs: viewerTabPerms(TABS_DEFAULT), companies: ['LOD'] }
   ],
   issues: { 'Supply Chain':[],'Store':[],'DC (WMS)':[],'Accounting':[],'Other':[] },
   adminCreds: { username:'admin', password:'123' }
@@ -65,7 +78,7 @@ const DEFAULT = {
 
 // ── Issue field mapping (API camelCase ↔ DB snake_case) ─────────────────────────
 const FIELD_MAP = {
-  part:'part', priority:'priority', status:'status',
+  company:'company', part:'part', priority:'priority', status:'status',
   issueEN:'issue_en', issueTH:'issue_th', issueLA:'issue_la',
   start:'start_date', end:'end_date', doneDate:'done_date', testDate:'test_date',
   category:'category', requester:'requester',
@@ -74,6 +87,7 @@ const FIELD_MAP = {
 function rowToApi(r){
   return {
     id:r.id, part:r.part, priority:r.priority, status:r.status,
+    company:r.company || '',
     issueEN:r.issue_en, issueTH:r.issue_th, issueLA:r.issue_la,
     start:r.start_date, end:r.end_date, doneDate:r.done_date, testDate:r.test_date,
     category:r.category, requester:r.requester,
@@ -81,7 +95,25 @@ function rowToApi(r){
     images:r.images||[]
   };
 }
-function safeUser(u){ const {password,...rest}=u; return {...rest, hasPassword: !!password}; }
+function safeUser(u){ const {password,...rest}=u; return {...rest, companies:u.companies||[], hasPassword: !!password}; }
+function setLoginSession(res, user){
+  const token=createSessionToken(user, SESSION_SECRET, SESSION_TTL_SECONDS);
+  res.setHeader('Set-Cookie', sessionCookie(token, SESSION_TTL_SECONDS));
+}
+function clearLoginSession(res){
+  res.setHeader('Set-Cookie', clearSessionCookie());
+}
+async function sessionUserFromRequest(req){
+  const cookies=parseCookies(req.headers.cookie||'');
+  const payload=verifySessionToken(cookies[COOKIE_NAME], SESSION_SECRET);
+  if(!payload) return null;
+  if(payload.full) return { ok:true, role:'admin', name:payload.name||'admin', tabs:null };
+  if(!payload.id) return null;
+  const r=await pool.query('SELECT id,name,email,role,password,tabs,companies FROM users WHERE id=$1',[payload.id]);
+  if(!r.rows.length) return null;
+  const u=safeUser(r.rows[0]);
+  return { ok:true, id:u.id, role:u.role||'viewer', name:u.name, tabs:u.tabs||{}, companies:u.companies||[] };
+}
 
 // ── Telegram notifications ──────────────────────────────────────────────────────
 const TG_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
@@ -100,7 +132,7 @@ async function notifyTelegram(text){
   }catch(e){ console.error('telegram notify failed:',e.message); }
 }
 // debounce rapid inline edits → one summary message per issue
-const TG_LABELS={part:'Part',priority:'Priority',status:'Status',issueEN:'Issue(EN)',issueTH:'Issue(TH)',issueLA:'Issue(LA)',start:'Start',end:'End',doneDate:'Done',testDate:'Test',category:'Category',requester:'Requester',devBy:'Dev By',fixedBy:'Fixed By',remark:'Remark',images:'Media'};
+const TG_LABELS={company:'Company',part:'Part',priority:'Priority',status:'Status',issueEN:'Issue(EN)',issueTH:'Issue(TH)',issueLA:'Issue(LA)',start:'Start',end:'End',doneDate:'Done',testDate:'Test',category:'Category',requester:'Requester',devBy:'Dev By',fixedBy:'Fixed By',remark:'Remark',images:'Media'};
 const _editBuf=new Map();
 function scheduleEditNotify(tab,id,title,changed,actor){
   const key=tab+'|'+id;
@@ -122,9 +154,11 @@ CREATE TABLE IF NOT EXISTS app_meta (
   value JSONB NOT NULL
 );
 CREATE TABLE IF NOT EXISTS tabs (
-  name TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  company TEXT NOT NULL DEFAULT '',
   position INT NOT NULL DEFAULT 0,
-  parts JSONB NOT NULL DEFAULT '[]'
+  parts JSONB NOT NULL DEFAULT '[]',
+  UNIQUE(company, name)
 );
 CREATE TABLE IF NOT EXISTS users (
   id SERIAL PRIMARY KEY,
@@ -132,12 +166,14 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT,
   role TEXT DEFAULT 'viewer',
   password TEXT DEFAULT '',
-  tabs JSONB NOT NULL DEFAULT '{}'
+  tabs JSONB NOT NULL DEFAULT '{}',
+  companies JSONB NOT NULL DEFAULT '[]'
 );
 CREATE TABLE IF NOT EXISTS issues (
   pk BIGSERIAL PRIMARY KEY,
   tab TEXT NOT NULL,
   id INT NOT NULL,
+  company TEXT DEFAULT '',
   part TEXT DEFAULT '', priority TEXT DEFAULT '', status TEXT DEFAULT '',
   issue_en TEXT DEFAULT '', issue_th TEXT DEFAULT '', issue_la TEXT DEFAULT '',
   start_date TEXT DEFAULT '', end_date TEXT DEFAULT '', done_date TEXT DEFAULT '', test_date TEXT DEFAULT '',
@@ -147,6 +183,7 @@ CREATE TABLE IF NOT EXISTS issues (
   UNIQUE(tab, id)
 );
 CREATE INDEX IF NOT EXISTS idx_issues_tab ON issues(tab);
+CREATE INDEX IF NOT EXISTS idx_issues_company_tab ON issues(company, tab);
 `;
 
 async function metaGet(key, def){
@@ -165,29 +202,37 @@ async function importDocument(d){
   const client = await pool.connect();
   try{
     await client.query('BEGIN');
+    const companies=(d.options&&d.options.companies)||DEFAULT.options.companies;
+    const defaultCompany=companies[0]||'';
     await client.query("INSERT INTO app_meta(key,value) VALUES('adminCreds',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value",[JSON.stringify(d.adminCreds||DEFAULT.adminCreds)]);
     await client.query("INSERT INTO app_meta(key,value) VALUES('priorities',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value",[JSON.stringify((d.options&&d.options.priorities)||DEFAULT.options.priorities)]);
     await client.query("INSERT INTO app_meta(key,value) VALUES('statuses',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value",[JSON.stringify((d.options&&d.options.statuses)||DEFAULT.options.statuses)]);
+    await client.query("INSERT INTO app_meta(key,value) VALUES('companies',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value",[JSON.stringify(companies)]);
 
     const tabList = d.tabs || DEFAULT.tabs;
     for (let i=0;i<tabList.length;i++){
       const t=tabList[i];
       const parts=(d.options&&d.options.parts&&d.options.parts[t])||[];
-      await client.query('INSERT INTO tabs(name,position,parts) VALUES($1,$2,$3) ON CONFLICT(name) DO NOTHING',[t,i,JSON.stringify(parts)]);
+      await client.query('INSERT INTO tabs(name,company,position,parts) VALUES($1,$2,$3,$4) ON CONFLICT(company,name) DO NOTHING',[t,defaultCompany,i,JSON.stringify(parts)]);
     }
 
     for (const u of (d.users||[])){
+      const originalTabs=u.tabs||{};
+      const scopedTabs={};
+      for(const [name, perms] of Object.entries(originalTabs)) scopedTabs[tabKey(defaultCompany,name)]=perms;
       await client.query(
-        'INSERT INTO users(id,name,email,role,password,tabs) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(id) DO NOTHING',
-        [u.id, u.name, u.email||'', u.role||'viewer', u.password||'', JSON.stringify(u.tabs||{})]
+        'INSERT INTO users(id,name,email,role,password,tabs,companies) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(id) DO NOTHING',
+        [u.id, u.name, u.email||'', u.role||'viewer', u.password||'', JSON.stringify(scopedTabs), JSON.stringify(u.companies||companies)]
       );
     }
     await client.query("SELECT setval('users_id_seq', GREATEST((SELECT COALESCE(MAX(id),1) FROM users),1))");
 
-    const cols=['part','priority','status','issue_en','issue_th','issue_la','start_date','end_date','done_date','test_date','category','requester','dev_by','fixed_by','remark'];
+    const cols=['company','part','priority','status','issue_en','issue_th','issue_la','start_date','end_date','done_date','test_date','category','requester','dev_by','fixed_by','remark'];
     for (const t of Object.keys(d.issues||{})){
       for (const r of (d.issues[t]||[])){
+        const company=r.company||defaultCompany;
         const vals=[t, r.id,
+          company,
           r.part||'', r.priority||'', r.status||'',
           r.issueEN||'', r.issueTH||'', r.issueLA||'',
           r.start||'', r.end||'', r.doneDate||'', r.testDate||'', r.category||'', r.requester||'',
@@ -215,9 +260,38 @@ async function initDb(){
   }
   await pool.query(SCHEMA);
   // additive migrations for pre-existing installs (idempotent)
+  if (!(await metaGet('companies', null))) await metaSet('companies', DEFAULT.options.companies);
+  const companies=await metaGet('companies', DEFAULT.options.companies);
+  const defaultCompany=companies[0]||'';
+  await pool.query("ALTER TABLE tabs ADD COLUMN IF NOT EXISTS company TEXT NOT NULL DEFAULT ''");
+  await pool.query('UPDATE tabs SET company=$1 WHERE COALESCE(company,\'\')=\'\'',[defaultCompany]);
+  await pool.query('ALTER TABLE tabs DROP CONSTRAINT IF EXISTS tabs_pkey');
+  await pool.query(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'tabs_company_name_key'
+      ) THEN
+        ALTER TABLE tabs ADD CONSTRAINT tabs_company_name_key UNIQUE(company, name);
+      END IF;
+    END $$;
+  `);
   await pool.query("ALTER TABLE issues ADD COLUMN IF NOT EXISTS test_date TEXT DEFAULT ''");
   await pool.query("ALTER TABLE issues ADD COLUMN IF NOT EXISTS category TEXT DEFAULT ''");
   await pool.query("ALTER TABLE issues ADD COLUMN IF NOT EXISTS requester TEXT DEFAULT ''");
+  await pool.query("ALTER TABLE issues ADD COLUMN IF NOT EXISTS company TEXT DEFAULT ''");
+  await pool.query('ALTER TABLE issues DROP CONSTRAINT IF EXISTS issues_tab_id_key');
+  await pool.query(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'issues_company_tab_id_key'
+      ) THEN
+        ALTER TABLE issues ADD CONSTRAINT issues_company_tab_id_key UNIQUE(company, tab, id);
+      END IF;
+    END $$;
+  `);
+  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS companies JSONB NOT NULL DEFAULT '[]'");
   const { rows } = await pool.query('SELECT COUNT(*)::int AS n FROM tabs');
   if (rows[0].n === 0){
     if (fs.existsSync(DATA_FILE)){
@@ -232,29 +306,87 @@ async function initDb(){
   // ensure adminCreds + categories option exist
   if (!(await metaGet('adminCreds', null))) await metaSet('adminCreds', DEFAULT.adminCreds);
   if (!(await metaGet('categories', null))) await metaSet('categories', DEFAULT.options.categories);
+  await pool.query("UPDATE users SET companies=$1::jsonb WHERE companies='[]'::jsonb",[JSON.stringify(companies)]);
+  if (companies.length) await pool.query("UPDATE issues SET company=$1 WHERE COALESCE(company,'')=''",[defaultCompany]);
+  const users=(await pool.query('SELECT id,tabs FROM users')).rows;
+  for(const u of users){
+    const tabs=u.tabs||{};
+    const entries=Object.entries(tabs);
+    if(entries.some(([key])=>!String(key).includes('::'))){
+      const scoped={};
+      for(const [key,value] of entries) scoped[String(key).includes('::')?key:tabKey(defaultCompany,key)]=value;
+      await pool.query('UPDATE users SET tabs=$1::jsonb WHERE id=$2',[JSON.stringify(scoped),u.id]);
+    }
+  }
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────────
-async function getTabs(){ const r=await pool.query('SELECT name FROM tabs ORDER BY position, name'); return r.rows.map(x=>x.name); }
-async function nextIssueId(tab){ const r=await pool.query('SELECT COALESCE(MAX(id),0)+1 AS n FROM issues WHERE tab=$1',[tab]); return r.rows[0].n; }
+function parseTabParam(value){
+  const key=String(value||'');
+  return { key, company: tabCompanyFromKey(key), name: tabNameFromKey(key) };
+}
+async function getTabs(){
+  const r=await pool.query('SELECT company,name FROM tabs ORDER BY company, position, name');
+  return r.rows.map(x=>tabKey(x.company,x.name));
+}
+async function nextIssueId(company, tab){
+  const r=await pool.query('SELECT COALESCE(MAX(id),0)+1 AS n FROM issues WHERE company=$1 AND tab=$2',[company,tab]);
+  return r.rows[0].n;
+}
 
 // ── Aggregate document (back-compat with old GET /api/data) ──────────────────────
+async function getAggregateData(){
+  const tabsRows=(await pool.query('SELECT company, name, parts FROM tabs ORDER BY company, position, name')).rows;
+  const tabs=tabsRows.map(t=>tabKey(t.company,t.name));
+  const tabMeta={};
+  const parts={};
+  tabsRows.forEach(t=>{
+    const key=tabKey(t.company,t.name);
+    tabMeta[key]={ company:t.company||'', name:t.name };
+    parts[key]=t.parts||[];
+  });
+  const priorities=await metaGet('priorities', DEFAULT.options.priorities);
+  const statuses=await metaGet('statuses', DEFAULT.options.statuses);
+  const categories=await metaGet('categories', DEFAULT.options.categories);
+  const companies=await metaGet('companies', DEFAULT.options.companies);
+
+  const issues={}; tabs.forEach(t=>issues[t]=[]);
+  const irows=(await pool.query('SELECT * FROM issues ORDER BY company, tab, id')).rows;
+  irows.forEach(r=>{
+    const key=tabKey(r.company||'',r.tab);
+    if(!issues[key])issues[key]=[];
+    issues[key].push(rowToApi(r));
+  });
+
+  const users=(await pool.query('SELECT id,name,email,role,password,tabs,companies FROM users ORDER BY id')).rows.map(safeUser);
+  return { tabs, tabMeta, options:{ parts, priorities, statuses, categories, companies }, issues, users };
+}
+
+app.get('/api/health', async (req,res)=>{
+  try{
+    await pool.query('SELECT 1');
+    res.json({ ok:true, db:true });
+  }catch(e){
+    res.status(503).json({ ok:false, db:false, error:e.message });
+  }
+});
+
 app.get('/api/data', async (req,res)=>{
   try{
-    const tabsRows=(await pool.query('SELECT name, parts FROM tabs ORDER BY position, name')).rows;
-    const tabs=tabsRows.map(t=>t.name);
-    const parts={}; tabsRows.forEach(t=>{ parts[t.name]=t.parts||[]; });
-    const priorities=await metaGet('priorities', DEFAULT.options.priorities);
-    const statuses=await metaGet('statuses', DEFAULT.options.statuses);
-    const categories=await metaGet('categories', DEFAULT.options.categories);
+    res.json(await getAggregateData());
+  }catch(e){ console.error(e); res.status(500).json({error:e.message}); }
+});
 
-    const issues={}; tabs.forEach(t=>issues[t]=[]);
-    const irows=(await pool.query('SELECT * FROM issues ORDER BY tab, id')).rows;
-    irows.forEach(r=>{ if(!issues[r.tab])issues[r.tab]=[]; issues[r.tab].push(rowToApi(r)); });
-
-    const users=(await pool.query('SELECT id,name,email,role,password,tabs FROM users ORDER BY id')).rows.map(safeUser);
-
-    res.json({ tabs, options:{ parts, priorities, statuses, categories }, issues, users });
+app.get('/api/export/dashboard.xlsx', async (req,res)=>{
+  try{
+    const company=String(req.query.company||'').trim();
+    const options=company?{allowedCompanies:[company]}:{};
+    const buffer=await createDashboardWorkbookBuffer(await getAggregateData(),options);
+    const stamp=new Date().toISOString().slice(0,10);
+    const companyPart=company?`_${company.replace(/[^a-z0-9_-]+/gi,'-')}`:'';
+    res.setHeader('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition',`attachment; filename="issue-tracker-dashboard${companyPart}_${stamp}.xlsx"`);
+    res.send(buffer);
   }catch(e){ console.error(e); res.status(500).json({error:e.message}); }
 });
 
@@ -262,10 +394,14 @@ app.get('/api/data', async (req,res)=>{
 app.put('/api/options', async (req,res)=>{
   try{
     const { type, tab, values } = req.body;
-    if (type==='parts' && tab){ await pool.query('UPDATE tabs SET parts=$1 WHERE name=$2',[JSON.stringify(values||[]), tab]); }
+    if (type==='parts' && tab){
+      const parsed=parseTabParam(tab);
+      await pool.query('UPDATE tabs SET parts=$1 WHERE company=$2 AND name=$3',[JSON.stringify(values||[]), parsed.company, parsed.name]);
+    }
     else if (type==='priorities'){ await metaSet('priorities', values||[]); }
     else if (type==='statuses'){ await metaSet('statuses', values||[]); }
     else if (type==='categories'){ await metaSet('categories', values||[]); }
+    else if (type==='companies'){ await metaSet('companies', values||[]); }
     res.json({ ok:true });
   }catch(e){ res.status(500).json({error:e.message}); }
 });
@@ -274,38 +410,84 @@ app.put('/api/options', async (req,res)=>{
 app.post('/api/tabs', async (req,res)=>{
   try{
     const { name } = req.body;
-    if (!name) return res.status(400).json({error:'Invalid'});
-    const exists=await pool.query('SELECT 1 FROM tabs WHERE name=$1',[name]);
+    const company=String(req.body.company||'').trim();
+    if (!name||!company) return res.status(400).json({error:'Invalid'});
+    const exists=await pool.query('SELECT 1 FROM tabs WHERE company=$1 AND name=$2',[company,name]);
     if (exists.rows.length) return res.status(400).json({error:'Invalid or duplicate'});
-    const pos=(await pool.query('SELECT COALESCE(MAX(position),-1)+1 AS p FROM tabs')).rows[0].p;
-    await pool.query('INSERT INTO tabs(name,position,parts) VALUES($1,$2,$3)',[name,pos,'[]']);
+    const pos=(await pool.query('SELECT COALESCE(MAX(position),-1)+1 AS p FROM tabs WHERE company=$1',[company])).rows[0].p;
+    const key=tabKey(company,name);
+    await pool.query('INSERT INTO tabs(name,company,position,parts) VALUES($1,$2,$3,$4)',[name,company,pos,'[]']);
     // give every user a default permission entry for the new tab
     await pool.query(
       `UPDATE users SET tabs = tabs || $1::jsonb WHERE NOT (tabs ? $2)`,
-      [JSON.stringify({[name]:{read:true,create:false,write:false,delete:false}}), name]
+      [JSON.stringify({[key]:{read:true,create:false,write:false,delete:false}}), key]
     );
-    res.json({ ok:true });
+    res.json({ ok:true, key, name, company });
   }catch(e){ res.status(500).json({error:e.message}); }
 });
 
 // ── Issues ──────────────────────────────────────────────────────────────────────
+app.put('/api/tabs/:name', async (req,res)=>{
+  const oldKey=decodeURIComponent(req.params.name);
+  const oldTab=parseTabParam(oldKey);
+  const newName=String((req.body&&req.body.name)||'').trim();
+  if(!newName) return res.status(400).json({error:'Invalid'});
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const tab=await client.query('SELECT company,name,position,parts FROM tabs WHERE company=$1 AND name=$2',[oldTab.company,oldTab.name]);
+    if(!tab.rows.length){ await client.query('ROLLBACK'); return res.status(404).json({error:'Not found'}); }
+    const issueCount=(await client.query('SELECT COUNT(*)::int AS n FROM issues WHERE company=$1 AND tab=$2',[oldTab.company,oldTab.name])).rows[0].n;
+    if(issueCount>0){ await client.query('ROLLBACK'); return res.status(409).json({error:'TAB_NOT_EMPTY',message:'ມີ issue ແລ້ວ ແກ້ໄຂ ຫລື ລົບບໍໄດ້ !'}); }
+    const dup=await client.query('SELECT 1 FROM tabs WHERE company=$1 AND name=$2 AND name<>$3',[oldTab.company,newName,oldTab.name]);
+    if(dup.rows.length){ await client.query('ROLLBACK'); return res.status(400).json({error:'Invalid or duplicate'}); }
+    await client.query('UPDATE tabs SET name=$1 WHERE company=$2 AND name=$3',[newName,oldTab.company,oldTab.name]);
+    const newKey=tabKey(oldTab.company,newName);
+    const users=(await client.query('SELECT id,tabs FROM users')).rows;
+    for(const u of users){
+      await client.query('UPDATE users SET tabs=$1::jsonb WHERE id=$2',[JSON.stringify(renameTabInUserPerms(u.tabs||{},oldKey,newKey)),u.id]);
+    }
+    await client.query('COMMIT');
+    res.json({ok:true,key:newKey,name:newName,company:oldTab.company});
+  }catch(e){ await client.query('ROLLBACK'); res.status(500).json({error:e.message}); }
+  finally{ client.release(); }
+});
+
+app.delete('/api/tabs/:name', async (req,res)=>{
+  const key=decodeURIComponent(req.params.name);
+  const parsed=parseTabParam(key);
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const tab=await client.query('SELECT name FROM tabs WHERE company=$1 AND name=$2',[parsed.company,parsed.name]);
+    if(!tab.rows.length){ await client.query('ROLLBACK'); return res.status(404).json({error:'Not found'}); }
+    const issueCount=(await client.query('SELECT COUNT(*)::int AS n FROM issues WHERE company=$1 AND tab=$2',[parsed.company,parsed.name])).rows[0].n;
+    if(issueCount>0){ await client.query('ROLLBACK'); return res.status(409).json({error:'TAB_NOT_EMPTY',message:'ມີ issue ແລ້ວ ແກ້ໄຂ ຫລື ລົບບໍໄດ້ !'}); }
+    await client.query('DELETE FROM tabs WHERE company=$1 AND name=$2',[parsed.company,parsed.name]);
+    await client.query('UPDATE users SET tabs = tabs - $1',[key]);
+    await client.query('COMMIT');
+    res.json({ok:true});
+  }catch(e){ await client.query('ROLLBACK'); res.status(500).json({error:e.message}); }
+  finally{ client.release(); }
+});
 app.get('/api/issues/:tab', async (req,res)=>{
   try{
-    const tab=decodeURIComponent(req.params.tab);
-    const rows=(await pool.query('SELECT * FROM issues WHERE tab=$1 ORDER BY id',[tab])).rows;
+    const parsed=parseTabParam(decodeURIComponent(req.params.tab));
+    const rows=(await pool.query('SELECT * FROM issues WHERE company=$1 AND tab=$2 ORDER BY id',[parsed.company,parsed.name])).rows;
     res.json(rows.map(rowToApi));
   }catch(e){ res.status(500).json({error:e.message}); }
 });
 
 app.post('/api/issues/:tab', async (req,res)=>{
   try{
-    const tab=decodeURIComponent(req.params.tab);
-    const id=await nextIssueId(tab);
+    const parsed=parseTabParam(decodeURIComponent(req.params.tab));
+    const tab=parsed.name;
+    const id=await nextIssueId(parsed.company,tab);
     const b=req.body||{};
     const cols=['tab','id'], vals=[tab,id];
     for (const [apiKey,col] of Object.entries(FIELD_MAP)){
       if (col==='images') continue;
-      cols.push(col); vals.push((b[apiKey]||'').toString());
+      cols.push(col); vals.push(col==='company'?parsed.company:(b[apiKey]||'').toString());
     }
     cols.push('images'); vals.push(JSON.stringify(b.images||[]));
     const ph=vals.map((_,i)=>'$'+(i+1)).join(',');
@@ -319,20 +501,20 @@ app.post('/api/issues/:tab', async (req,res)=>{
 
 app.put('/api/issues/:tab/:id', async (req,res)=>{
   try{
-    const tab=decodeURIComponent(req.params.tab); const id=parseInt(req.params.id);
+    const parsed=parseTabParam(decodeURIComponent(req.params.tab)); const tab=parsed.name; const id=parseInt(req.params.id);
     const b=req.body||{};
-    const cur=await pool.query('SELECT * FROM issues WHERE tab=$1 AND id=$2',[tab,id]);
+    const cur=await pool.query('SELECT * FROM issues WHERE company=$1 AND tab=$2 AND id=$3',[parsed.company,tab,id]);
     if (!cur.rows.length) return res.status(404).json({error:'Not found'});
     const before=cur.rows[0];
     const sets=[], vals=[];
     for (const [apiKey,col] of Object.entries(FIELD_MAP)){
       if (!(apiKey in b)) continue;
       if (col==='images'){ vals.push(JSON.stringify(b.images||[])); sets.push(`images=$${vals.length}::jsonb`); }
-      else { vals.push((b[apiKey]||'').toString()); sets.push(`${col}=$${vals.length}`); }
+      else { vals.push(col==='company'?parsed.company:(b[apiKey]||'').toString()); sets.push(`${col}=$${vals.length}`); }
     }
     if (!sets.length) return res.json(rowToApi(before));
-    vals.push(tab); vals.push(id);
-    const r=await pool.query(`UPDATE issues SET ${sets.join(',')} WHERE tab=$${vals.length-1} AND id=$${vals.length} RETURNING *`, vals);
+    vals.push(parsed.company); vals.push(tab); vals.push(id);
+    const r=await pool.query(`UPDATE issues SET ${sets.join(',')} WHERE company=$${vals.length-2} AND tab=$${vals.length-1} AND id=$${vals.length} RETURNING *`, vals);
     const after=r.rows[0];
     // diff for notification (skip no-op edits)
     const changed=[];
@@ -347,10 +529,10 @@ app.put('/api/issues/:tab/:id', async (req,res)=>{
 
 app.delete('/api/issues/:tab/:id', async (req,res)=>{
   try{
-    const tab=decodeURIComponent(req.params.tab); const id=parseInt(req.params.id);
-    const r=await pool.query('SELECT * FROM issues WHERE tab=$1 AND id=$2',[tab,id]);
+    const parsed=parseTabParam(decodeURIComponent(req.params.tab)); const tab=parsed.name; const id=parseInt(req.params.id);
+    const r=await pool.query('SELECT * FROM issues WHERE company=$1 AND tab=$2 AND id=$3',[parsed.company,tab,id]);
     if (r.rows.length && r.rows[0].images){ r.rows[0].images.forEach(f=>{try{fs.unlinkSync(path.join(UPLOADS,f));}catch{}}); }
-    await pool.query('DELETE FROM issues WHERE tab=$1 AND id=$2',[tab,id]);
+    await pool.query('DELETE FROM issues WHERE company=$1 AND tab=$2 AND id=$3',[parsed.company,tab,id]);
     const actor=(req.query.by||'').toString();
     if (r.rows.length) notifyTelegram(`🗑️ <b>Issue deleted</b> #${id} · ${tgEsc(tab)}\n${tgEsc(issueTitle(r.rows[0]).slice(0,160))}${actor?'\n<i>by:</i> '+tgEsc(actor):''}`);
     res.json({ ok:true });
@@ -359,41 +541,43 @@ app.delete('/api/issues/:tab/:id', async (req,res)=>{
 
 app.post('/api/issues/:tab/:id/images', imgUpload.array('images',20), async (req,res)=>{
   try{
-    const tab=decodeURIComponent(req.params.tab); const id=parseInt(req.params.id);
-    const r=await pool.query('SELECT images FROM issues WHERE tab=$1 AND id=$2',[tab,id]);
+    const parsed=parseTabParam(decodeURIComponent(req.params.tab)); const tab=parsed.name; const id=parseInt(req.params.id);
+    const r=await pool.query('SELECT images FROM issues WHERE company=$1 AND tab=$2 AND id=$3',[parsed.company,tab,id]);
     if (!r.rows.length) return res.status(404).json({error:'Not found'});
     const images=(r.rows[0].images||[]).concat(req.files.map(f=>f.filename));
-    await pool.query('UPDATE issues SET images=$1::jsonb WHERE tab=$2 AND id=$3',[JSON.stringify(images),tab,id]);
+    await pool.query('UPDATE issues SET images=$1::jsonb WHERE company=$2 AND tab=$3 AND id=$4',[JSON.stringify(images),parsed.company,tab,id]);
     res.json({ ok:true, images });
   }catch(e){ res.status(500).json({error:e.message}); }
 });
 
 app.delete('/api/issues/:tab/:id/images/:filename', async (req,res)=>{
   try{
-    const tab=decodeURIComponent(req.params.tab); const id=parseInt(req.params.id);
-    const r=await pool.query('SELECT images FROM issues WHERE tab=$1 AND id=$2',[tab,id]);
+    const parsed=parseTabParam(decodeURIComponent(req.params.tab)); const tab=parsed.name; const id=parseInt(req.params.id);
+    const r=await pool.query('SELECT images FROM issues WHERE company=$1 AND tab=$2 AND id=$3',[parsed.company,tab,id]);
     if (!r.rows.length) return res.status(404).json({error:'Not found'});
     const images=(r.rows[0].images||[]).filter(f=>f!==req.params.filename);
     try{ fs.unlinkSync(path.join(UPLOADS,req.params.filename)); }catch{}
-    await pool.query('UPDATE issues SET images=$1::jsonb WHERE tab=$2 AND id=$3',[JSON.stringify(images),tab,id]);
+    await pool.query('UPDATE issues SET images=$1::jsonb WHERE company=$2 AND tab=$3 AND id=$4',[JSON.stringify(images),parsed.company,tab,id]);
     res.json({ ok:true });
   }catch(e){ res.status(500).json({error:e.message}); }
 });
 
 app.post('/api/import/:tab', xlsUpload.single('file'), async (req,res)=>{
-  const tab=decodeURIComponent(req.params.tab);
+  const parsed=parseTabParam(decodeURIComponent(req.params.tab));
+  const tab=parsed.name;
   const client=await pool.connect();
   try{
     const wb=XLSX.read(req.file.buffer,{type:'buffer',cellDates:true});
     const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
     const fmt=v=>{if(!v)return'';if(v instanceof Date)return v.toISOString().slice(0,10);const s=String(v).trim();const m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:s;};
     await client.query('BEGIN');
-    let id=(await client.query('SELECT COALESCE(MAX(id),0) AS n FROM issues WHERE tab=$1',[tab])).rows[0].n;
+    let id=(await client.query('SELECT COALESCE(MAX(id),0) AS n FROM issues WHERE company=$1 AND tab=$2',[parsed.company,tab])).rows[0].n;
     let added=0;
-    const cols=['tab','id','part','priority','status','issue_en','issue_th','issue_la','start_date','end_date','done_date','test_date','category','requester','dev_by','fixed_by','remark','images'];
+    const cols=['tab','id','company','part','priority','status','issue_en','issue_th','issue_la','start_date','end_date','done_date','test_date','category','requester','dev_by','fixed_by','remark','images'];
     for (const row of rows){
       id++;
       const vals=[tab, id,
+        parsed.company,
         String(row['Part']||'').trim(), String(row['Priority']||'Normal').trim(), String(row['Status']||'PENDING').trim(),
         String(row['Issue (EN)']||row['Issue']||'').trim(), String(row['Issue (TH)']||'').trim(), String(row['Issue (LA)']||'').trim(),
         fmt(row['Start Date']), fmt(row['End Date']), fmt(row['Done Date']), fmt(row['Test Date']), String(row['Category']||'').trim(), String(row['Requester']||'').trim(),
@@ -416,15 +600,36 @@ app.post('/api/auth/login', async (req,res)=>{
     const { username, password } = req.body;
     const uid=String(username||'').trim().toLowerCase();
     const creds=await metaGet('adminCreds', DEFAULT.adminCreds);
-    if (username===creds.username && password===creds.password)
-      return res.json({ ok:true, role:'admin', name:creds.username, tabs:null });
+    if (username===creds.username && password===creds.password){
+      const user={ ok:true, role:'admin', name:creds.username, tabs:null };
+      setLoginSession(res, { name:creds.username, role:'admin', full:true });
+      return res.json(user);
+    }
     const r=await pool.query(
       `SELECT * FROM users WHERE password<>'' AND password=$1 AND (lower(email)=$2 OR lower(name)=$2) LIMIT 1`,
       [String(password), uid]
     );
-    if (r.rows.length){ const u=r.rows[0]; return res.json({ ok:true, id:u.id, role:u.role||'viewer', name:u.name, tabs:u.tabs||{} }); }
+    if (r.rows.length){
+      const u=r.rows[0];
+      const user={ ok:true, id:u.id, role:u.role||'viewer', name:u.name, tabs:u.tabs||{}, companies:u.companies||[] };
+      setLoginSession(res, { id:u.id, name:u.name, role:u.role||'viewer' });
+      return res.json(user);
+    }
     res.status(401).json({ ok:false, error:'ຊື່ຜູ້ໃຊ້ ຫຼື ລະຫັດຜ່ານຜິດ' });
   }catch(e){ res.status(500).json({error:e.message}); }
+});
+
+app.get('/api/auth/session', async (req,res)=>{
+  try{
+    const user=await sessionUserFromRequest(req);
+    if(!user){ clearLoginSession(res); return res.json({ ok:false }); }
+    res.json(user);
+  }catch(e){ res.status(500).json({error:e.message}); }
+});
+
+app.post('/api/auth/logout', async (req,res)=>{
+  clearLoginSession(res);
+  res.json({ ok:true });
 });
 
 app.put('/api/auth/password', async (req,res)=>{
@@ -443,20 +648,20 @@ app.get('/api/auth/credentials', async (req,res)=>{
 
 // ── Users ───────────────────────────────────────────────────────────────────────
 app.get('/api/users', async (req,res)=>{
-  try{ const r=await pool.query('SELECT id,name,email,role,password,tabs FROM users ORDER BY id'); res.json(r.rows.map(safeUser)); }
+  try{ const r=await pool.query('SELECT id,name,email,role,password,tabs,companies FROM users ORDER BY id'); res.json(r.rows.map(safeUser)); }
   catch(e){ res.status(500).json({error:e.message}); }
 });
 
 app.post('/api/users', async (req,res)=>{
   try{
-    const { name, email, role, tabs, password } = req.body;
+    const { name, email, role, tabs, password, companies } = req.body;
     if (!name||!email) return res.status(400).json({error:'name and email required'});
     const isAdmin=role==='admin';
     const tabPerms=tabs||{};
     (await getTabs()).forEach(t=>{ if(!tabPerms[t]) tabPerms[t]={read:true,create:isAdmin,write:isAdmin,delete:isAdmin}; });
     const r=await pool.query(
-      'INSERT INTO users(name,email,role,password,tabs) VALUES($1,$2,$3,$4,$5) RETURNING id,name,email,role,password,tabs',
-      [name, email, role||'viewer', password||'', JSON.stringify(tabPerms)]
+      'INSERT INTO users(name,email,role,password,tabs,companies) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,name,email,role,password,tabs,companies',
+      [name, email, role||'viewer', password||'', JSON.stringify(tabPerms), JSON.stringify(companies||[])]
     );
     res.json(safeUser(r.rows[0]));
   }catch(e){ res.status(500).json({error:e.message}); }
@@ -465,7 +670,7 @@ app.post('/api/users', async (req,res)=>{
 app.put('/api/users/:id', async (req,res)=>{
   try{
     const id=parseInt(req.params.id);
-    const cur=await pool.query('SELECT id,name,email,role,password,tabs FROM users WHERE id=$1',[id]);
+    const cur=await pool.query('SELECT id,name,email,role,password,tabs,companies FROM users WHERE id=$1',[id]);
     if (!cur.rows.length) return res.status(404).json({error:'Not found'});
     const b=req.body||{};
     const sets=[], vals=[];
@@ -473,12 +678,13 @@ app.put('/api/users/:id', async (req,res)=>{
     if ('email' in b){ vals.push(b.email); sets.push(`email=$${vals.length}`); }
     if ('role' in b){ vals.push(b.role); sets.push(`role=$${vals.length}`); }
     if ('tabs' in b){ vals.push(JSON.stringify(b.tabs||{})); sets.push(`tabs=$${vals.length}::jsonb`); }
+    if ('companies' in b){ vals.push(JSON.stringify(b.companies||[])); sets.push(`companies=$${vals.length}::jsonb`); }
     if (b.password!==undefined && b.password!==''){ vals.push(b.password); sets.push(`password=$${vals.length}`); }
     if (sets.length){
       vals.push(id);
       await pool.query(`UPDATE users SET ${sets.join(',')} WHERE id=$${vals.length}`, vals);
     }
-    const r=await pool.query('SELECT id,name,email,role,password,tabs FROM users WHERE id=$1',[id]);
+    const r=await pool.query('SELECT id,name,email,role,password,tabs,companies FROM users WHERE id=$1',[id]);
     res.json(safeUser(r.rows[0]));
   }catch(e){ res.status(500).json({error:e.message}); }
 });
