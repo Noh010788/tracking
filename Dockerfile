@@ -13,6 +13,7 @@ COPY server.js ./
 COPY export-dashboard.js ./
 COPY tab-management.js ./
 COPY auth-session.js ./
+COPY src ./src
 COPY public ./public
 
 # ສ້າງ uploads folder
