@@ -51,3 +51,62 @@ test('approval rejected rows do not show edit actions', () => {
   assert.match(html, /row\.status==='Rejected'\)return false/);
   assert.match(html, /const editBtn=canEditApprovalRow\(r\)\?/);
 });
+
+test('approval summary includes rejected status', () => {
+  assert.match(html, /id="approvalStats"/);
+  assert.match(html, /counts=\{Submit:0,CRC:0,Approves:0,Rejected:0\}/);
+  assert.match(html, /counts\.Rejected\|\|0/);
+  assert.match(html, /statCard\('Rejected',counts\.Rejected\|\|0/);
+});
+
+test('approval summary cards support multi status filtering', () => {
+  assert.match(html, /let approvalStatusFilters=new Set\(\)/);
+  assert.match(html, /function toggleApprovalStatusFilter\(status\)/);
+  assert.match(html, /approvalStatusFilters\.has\(status\)/);
+  assert.match(html, /approvalStatusFilters\.delete\(status\)/);
+  assert.match(html, /approvalStatusFilters\.add\(status\)/);
+  assert.match(html, /approvalRows\.filter\(r=>approvalStatusFilters\.has\(r\.status\)\)/);
+  assert.match(html, /onclick="toggleApprovalStatusFilter\('\$\{status\}'\)"/);
+  assert.match(html, /approval-stat \$\{approvalStatusFilters\.has\(status\)\?'active':''\}/);
+});
+
+test('topbar logo only shows Issue Tracker and returns to tracker page', () => {
+  assert.match(html, /<div class="logo" onclick="openTrackerPage\(\)"[^>]*>Issue Tracker<\/div>/);
+  assert.doesNotMatch(html, /<div class="logo"[^>]*>CENTRALIZE/);
+});
+
+test('approval menu is text next to Issue Tracker and renamed Submit Issue', () => {
+  assert.match(html, /<div class="topbar-left">/);
+  assert.match(html, /<div class="logo" onclick="openTrackerPage\(\)"[^>]*>Issue Tracker<\/div>\s*<div class="logo topbar-link" onclick="openApprovalPage\(\)"[^>]*>Submit Issue<\/div>/);
+  assert.doesNotMatch(html, /<button class="tbtn" onclick="openApprovalPage\(\)">✓ Approval<\/button>/);
+});
+
+test('approval page keeps labels in English and only issue column follows language', () => {
+  assert.match(html, /function approvalText\(key\)/);
+  assert.match(html, /id="approvalTitle"/);
+  assert.match(html, /approvalText\('issue'\)/);
+  assert.match(html, /lang==='th'\?issue\.issueTH/);
+  assert.match(html, /lang==='la'\?issue\.issueLA/);
+  assert.doesNotMatch(html, /function updateApprovalLanguage\(\)/);
+  assert.doesNotMatch(html, /updateApprovalLanguage\(\)/);
+  assert.match(html, /approvalTitle">✓ Approval Process<\/div>/);
+  assert.match(html, /approvalSubmitBtn"[^>]*>\+ Submit Approval<\/button>/);
+  assert.match(html, /approvalSummaryTitle">Summary<\/div>/);
+  assert.match(html, /approvalText\(key\)\{\s*if\(key==='issue'\)/);
+  assert.doesNotMatch(html, /ขั้นตอนอนุมัติ/);
+  assert.doesNotMatch(html, /ຂະບວນການອະນຸມັດ/);
+});
+
+test('approval page does not show a back to tracker button', () => {
+  assert.doesNotMatch(html, /id="approvalBackBtn"/);
+  assert.doesNotMatch(html, /<button class="btn"[^>]*>↩ Issue Tracker<\/button>/);
+});
+
+test('approval table headers stay in English for every selected language', () => {
+  assert.match(html, /<th>Company<\/th><th>Tab<\/th><th>Status<\/th>/);
+  assert.match(html, /<th>Reason<\/th><th>\$\{approvalText\('issue'\)\}<\/th><th>Requester<\/th><th>Tracker<\/th>/);
+  assert.doesNotMatch(html, /approvalText\('company'\)/);
+  assert.doesNotMatch(html, /approvalText\('status'\)/);
+  assert.doesNotMatch(html, /approvalText\('reason'\)/);
+  assert.doesNotMatch(html, /approvalText\('requester'\)/);
+});

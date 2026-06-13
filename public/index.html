@@ -21,7 +21,10 @@
 body{font-family:'IBM Plex Sans',sans-serif;background:var(--bg);color:var(--text);font-size:13px;min-height:100vh}
 
 .topbar{background:var(--text);color:#fff;padding:0 1.5rem;display:flex;align-items:center;justify-content:space-between;height:48px;position:sticky;top:0;z-index:100}
-.logo{font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:500;letter-spacing:.06em}
+.topbar-left{display:flex;align-items:center;gap:24px}
+.logo{font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:500;letter-spacing:.06em;cursor:pointer}
+.topbar-link{opacity:.82}
+.topbar-link:hover,.logo:hover{color:#fff;opacity:1}
 .logo span{color:#fbbf24}
 .topbar-right{display:flex;gap:8px;align-items:center}
 .topbar-company{font-size:12px;font-family:inherit;padding:5px 10px;border:1px solid #ffffff35;border-radius:6px;background:#ffffff12;color:#fff;min-width:132px}
@@ -56,6 +59,9 @@ body{font-family:'IBM Plex Sans',sans-serif;background:var(--bg);color:var(--tex
 .stats-row.s4{grid-template-columns:repeat(4,1fr)}
 .stats-row.s3{grid-template-columns:repeat(3,1fr)}
 .stat-item{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 6px;border-radius:8px}
+.approval-stat{cursor:pointer;border:2px solid transparent;transition:border-color .12s,box-shadow .12s,transform .12s}
+.approval-stat:hover{box-shadow:0 4px 12px rgba(0,0,0,.08);transform:translateY(-1px)}
+.approval-stat.active{border-color:var(--accent);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
 .stat-num{font-size:22px;font-weight:700;line-height:1}
 .stat-lbl{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;opacity:.8}
 
@@ -254,7 +260,10 @@ tr:hover td{background:#fafaf8}
 
 <div id="appShell" class="app-shell locked">
 <div class="topbar">
-  <div class="logo">CENTRALIZE <span>·</span> RETAIL &nbsp;<span style="opacity:.35">|</span>&nbsp; Issue Tracker</div>
+  <div class="topbar-left">
+    <div class="logo" onclick="openTrackerPage()" title="Issue Tracker">Issue Tracker</div>
+    <div class="logo topbar-link" onclick="openApprovalPage()" title="Submit Issue">Submit Issue</div>
+  </div>
   <div class="topbar-right">
     <div class="lang-sw">
       <button class="lbtn active" onclick="setLang('en')" id="lbEN">EN</button>
@@ -262,7 +271,6 @@ tr:hover td{background:#fafaf8}
       <button class="lbtn" onclick="setLang('la')" id="lbLA">LA</button>
     </div>
     <button class="tbtn" onclick="openDashboard()">📊 Dashboard</button>
-    <button class="tbtn" onclick="openApprovalPage()">✓ Approval</button>
     <button class="tbtn" onclick="requireAuth('create',openImport)">⬆ Import</button>
     <button class="tbtn" onclick="exportDashboardExcel()">⬇ Export Excel</button>
     <button class="tbtn" onclick="openSettings()">⚙ Options</button>
@@ -341,15 +349,14 @@ tr:hover td{background:#fafaf8}
 
 <div class="content view-hidden" id="approvalView">
   <div class="page-head">
-    <div class="page-title">✓ Approval Process</div>
+    <div class="page-title" id="approvalTitle">✓ Approval Process</div>
     <div class="approval-actions">
-      <button class="btn" onclick="openTrackerPage()">↩ Issue Tracker</button>
-      <button class="btn btn-primary" onclick="openApprovalSubmitModal()">+ Submit Approval</button>
+      <button class="btn btn-primary" id="approvalSubmitBtn" onclick="openApprovalSubmitModal()">+ Submit Approval</button>
     </div>
   </div>
   <div class="stats-outer">
     <div class="stats-card">
-      <div class="sc-title">Mandatory Process</div>
+      <div class="sc-title" id="approvalProcessTitle">Mandatory Process</div>
       <div class="stats-row s3">
         <div class="stat-item" style="background:var(--c-pending-bg)"><div class="stat-num" style="color:var(--c-pending)">1</div><div class="stat-lbl" style="color:var(--c-pending)">Submit</div></div>
         <div class="stat-item" style="background:var(--c-inprog-bg)"><div class="stat-num" style="color:var(--c-inprog)">2</div><div class="stat-lbl" style="color:var(--c-inprog)">CRC</div></div>
@@ -357,12 +364,12 @@ tr:hover td{background:#fafaf8}
       </div>
     </div>
     <div class="stats-card">
-      <div class="sc-title">Summary</div>
-      <div class="stats-row s3" id="approvalStats"></div>
+      <div class="sc-title" id="approvalSummaryTitle">Summary</div>
+      <div class="stats-row s4" id="approvalStats"></div>
     </div>
   </div>
   <div class="tbl-wrap"><table>
-    <thead><tr><th>No</th><th>Company</th><th>Tab</th><th>Status</th><th>Submit Date</th><th>CRC Date</th><th>CRC By</th><th>Approves Date</th><th>Approves By</th><th>Reason</th><th>Issue (EN)</th><th>Requester</th><th>Tracker</th><th style="width:210px"></th></tr></thead>
+    <thead id="approvalThead"></thead>
     <tbody id="approvalBody"></tbody>
   </table></div>
 </div>
@@ -938,6 +945,7 @@ function requireAuth(action,cb){
 // ── State ─────────────────────────────────────────────────────────────────────
 let state={tabs:[],tabMeta:{},options:{parts:{},priorities:[],statuses:[],categories:[],companies:[]},issues:{},users:[]};
 let approvalRows=[];
+let approvalStatusFilters=new Set();
 let currentTab='',lang='en',editingUserId=null,previewRowId=null,editingApprovalId=null,rejectingApprovalId=null;
 
 // ── Category colours ──────────────────────────────────────────────────────────
@@ -987,6 +995,7 @@ async function boot(){
 function setLang(l){
   lang=l;['EN','TH','LA'].forEach(x=>document.getElementById('lb'+x).classList.toggle('active',x.toLowerCase()===l));
   renderTable();
+  renderApprovals();
 }
 
 function renderTabs(){
@@ -1252,6 +1261,13 @@ async function saveIssue(){
 function esc(v){
   return String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 }
+function approvalText(key){
+  if(key==='issue')return lang==='th'?'Issue (TH)':lang==='la'?'Issue (LA)':'Issue (EN)';
+  return key;
+}
+function approvalIssueText(issue){
+  return lang==='th'?issue.issueTH||issue.issueEN||issue.issueLA||'':lang==='la'?issue.issueLA||issue.issueTH||issue.issueEN||'':issue.issueEN||issue.issueTH||issue.issueLA||'';
+}
 function approvalClass(status){
   if(status==='CRC')return'crc';
   if(status==='Approves')return'approves';
@@ -1308,18 +1324,22 @@ async function loadApprovals(){
   }
 }
 function renderApprovals(){
-  const counts={Submit:0,CRC:0,Approves:0};
+  const counts={Submit:0,CRC:0,Approves:0,Rejected:0};
   approvalRows.forEach(r=>{counts[r.status]=(counts[r.status]||0)+1;});
+  const statCard=(status,num,bg,col)=>`<div class="stat-item approval-stat ${approvalStatusFilters.has(status)?'active':''}" onclick="toggleApprovalStatusFilter('${status}')" style="background:${bg}" title="Filter ${status}"><div class="stat-num" style="color:${col}">${num}</div><div class="stat-lbl" style="color:${col}">${status}</div></div>`;
   document.getElementById('approvalStats').innerHTML=`
-    <div class="stat-item" style="background:var(--c-pending-bg)"><div class="stat-num" style="color:var(--c-pending)">${counts.Submit||0}</div><div class="stat-lbl" style="color:var(--c-pending)">Submit</div></div>
-    <div class="stat-item" style="background:var(--c-inprog-bg)"><div class="stat-num" style="color:var(--c-inprog)">${counts.CRC||0}</div><div class="stat-lbl" style="color:var(--c-inprog)">CRC</div></div>
-    <div class="stat-item" style="background:var(--c-done-bg)"><div class="stat-num" style="color:var(--c-done)">${counts.Approves||0}</div><div class="stat-lbl" style="color:var(--c-done)">Approves</div></div>`;
+    ${statCard('Submit',counts.Submit||0,'var(--c-pending-bg)','var(--c-pending)')}
+    ${statCard('CRC',counts.CRC||0,'var(--c-inprog-bg)','var(--c-inprog)')}
+    ${statCard('Approves',counts.Approves||0,'var(--c-done-bg)','var(--c-done)')}
+    ${statCard('Rejected',counts.Rejected||0,'#FEE2E2','#991B1B')}`;
+  document.getElementById('approvalThead').innerHTML=`<tr><th>No</th><th>Company</th><th>Tab</th><th>Status</th><th>Submit Date</th><th>CRC Date</th><th>CRC By</th><th>Approves Date</th><th>Approves By</th><th>Reason</th><th>${approvalText('issue')}</th><th>Requester</th><th>Tracker</th><th style="width:210px"></th></tr>`;
   const body=document.getElementById('approvalBody');
-  if(!approvalRows.length){
-    body.innerHTML='<tr><td colspan="14"><div style="text-align:center;padding:3rem;color:var(--text3)">ບໍ່ມີ Approval</div></td></tr>';
+  const displayedRows=approvalStatusFilters.size?approvalRows.filter(r=>approvalStatusFilters.has(r.status)):approvalRows;
+  if(!displayedRows.length){
+    body.innerHTML='<tr><td colspan="14"><div style="text-align:center;padding:3rem;color:var(--text3)">No Approval</div></td></tr>';
     return;
   }
-  body.innerHTML=approvalRows.map((r,i)=>{
+  body.innerHTML=displayedRows.map((r,i)=>{
     const issue=r.issue||{};
     const crcBtn=r.status==='Submit'&&canApproval('crc')?`<button class="btn btn-sm" onclick="moveApproval(${r.id},'crc')">CRC</button>`:'';
     const approveBtn=r.status==='CRC'&&canApproval('approver')?`<button class="btn btn-primary btn-sm" onclick="moveApproval(${r.id},'approve')">Approves</button>`:'';
@@ -1338,12 +1358,17 @@ function renderApprovals(){
       <td><span class="cell approval-muted">${fmtDate(r.approvesDate)}</span></td>
       <td><span class="cell approval-muted">${esc(r.approvesBy||'')}</span></td>
       <td><span class="cell approval-muted">${esc(r.rejectReason||'')}</span></td>
-      <td><span class="cell">${esc(issue.issueEN||issue.issueTH||issue.issueLA||'')}</span></td>
+      <td><span class="cell">${esc(approvalIssueText(issue))}</span></td>
       <td><span class="cell">${esc(issue.requester||'')}</span></td>
       <td><span class="cell">${tracker}</span></td>
       <td><span class="cell approval-actions">${editBtn}${deleteBtn}${rejectBtn}${crcBtn}${approveBtn}</span></td>
     </tr>`;
   }).join('');
+}
+function toggleApprovalStatusFilter(status){
+  if(approvalStatusFilters.has(status))approvalStatusFilters.delete(status);
+  else approvalStatusFilters.add(status);
+  renderApprovals();
 }
 function fillSelect(id,values,empty){
   document.getElementById(id).innerHTML=(empty?'<option value=""></option>':'')+(values||[]).map(v=>`<option>${esc(v)}</option>`).join('');
