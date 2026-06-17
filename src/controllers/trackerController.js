@@ -61,7 +61,7 @@ async function requireApprovalRole(req, res, step) {
 
 function canUseApprovalCompany(user, company) {
   if (!user) return false;
-  if (user.full || user.role === 'admin') return true;
+  if (user.full) return true;
   return (user.companies || []).includes(company || '');
 }
 
@@ -413,7 +413,7 @@ async function listApprovals(req, res) {
     const user = await currentSessionUser(req);
     if (!user) return res.json([]);
     const company = String(req.query.company || '').trim();
-    const isAdmin = user.role === 'admin' || user.full;
+    const isAdmin = user.full;
     const companies = company ? [company] : (user && user.companies) || [];
     const rows = await approvalModel.listApprovals({ companies, isAdmin });
     res.json(rows.filter((row) => canViewApprovalRecord(user, row)));
