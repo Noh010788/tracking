@@ -36,6 +36,15 @@ test('login page does not show the brand eyebrow above the title', () => {
   assert.doesNotMatch(html, /class="login-brand"/);
 });
 
+test('login page lets users change their own password with the old password', () => {
+  assert.match(html, /id="loginChangePassword"/);
+  assert.match(html, /id="cp-old-pass"/);
+  assert.match(html, /id="cp-new-pass"/);
+  assert.match(html, /id="cp-confirm-pass"/);
+  assert.match(html, /function submitOwnPasswordChange/);
+  assert.match(html, /\/api\/auth\/change-password/);
+});
+
 test('tracker UI treats rejected approval issues as read only', () => {
   assert.match(html, /function isIssueLocked/);
   assert.match(html, /function canWriteIssue/);

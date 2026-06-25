@@ -231,6 +231,10 @@ tr:hover td{background:#fafaf8}
 .login-title{font-size:22px;font-weight:700;margin-bottom:6px}
 .login-desc{font-size:12px;color:var(--text2);margin-bottom:20px}
 .login-error{font-size:12px;color:#b91c1c;min-height:18px;margin-top:8px}
+.login-change{margin-top:16px;padding-top:16px;border-top:1px solid var(--border)}
+.login-change-toggle{width:100%;justify-content:center;color:var(--accent);font-weight:600}
+.login-change-panel{display:none;margin-top:12px}
+.login-change-panel.open{display:block}
 .page-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:1rem}
 .page-title{font-size:16px;font-weight:700;display:flex;align-items:center;gap:8px}
 .approval-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -255,6 +259,17 @@ tr:hover td{background:#fafaf8}
     <div class="fr"><label>Password</label><input type="password" id="login-pass" placeholder="••••••" autocomplete="current-password" onkeydown="if(event.key==='Enter')submitLoginPage()"></div>
     <div class="login-error" id="loginError"></div>
     <button class="btn btn-primary" style="width:100%;justify-content:center;margin-top:10px" onclick="submitLoginPage()">Login</button>
+    <div class="login-change" id="loginChangePassword">
+      <button class="btn btn-ghost login-change-toggle" onclick="toggleLoginPasswordChange()">Change Password</button>
+      <div class="login-change-panel" id="loginChangePanel">
+        <div class="fr"><label>Username</label><input type="text" id="cp-user" placeholder="admin / email / name" autocomplete="username"></div>
+        <div class="fr"><label>Old Password</label><input type="password" id="cp-old-pass" placeholder="••••••" autocomplete="current-password"></div>
+        <div class="fr"><label>New Password</label><input type="password" id="cp-new-pass" placeholder="ໃສ່ password ໃໝ່" autocomplete="new-password"></div>
+        <div class="fr"><label>Confirm Password</label><input type="password" id="cp-confirm-pass" placeholder="ຢືນຢັນ password ໃໝ່" autocomplete="new-password" onkeydown="if(event.key==='Enter')submitOwnPasswordChange()"></div>
+        <div class="login-error" id="cpError"></div>
+        <button class="btn btn-primary" style="width:100%;justify-content:center;margin-top:8px" onclick="submitOwnPasswordChange()">Save New Password</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -888,6 +903,42 @@ async function submitAuth(source){
 }
 function submitLoginPage(){
   return submitAuth('page');
+}
+
+function toggleLoginPasswordChange(){
+  const panel=document.getElementById('loginChangePanel');
+  const err=document.getElementById('cpError');
+  panel.classList.toggle('open');
+  if(err)err.textContent='';
+  if(panel.classList.contains('open')){
+    const loginUser=document.getElementById('login-user');
+    const cpUser=document.getElementById('cp-user');
+    if(cpUser&&loginUser)cpUser.value=loginUser.value.trim();
+    setTimeout(()=>cpUser&&cpUser.focus(),80);
+  }
+}
+
+async function submitOwnPasswordChange(){
+  const username=document.getElementById('cp-user').value.trim();
+  const oldPassword=document.getElementById('cp-old-pass').value;
+  const newPassword=document.getElementById('cp-new-pass').value;
+  const confirmPassword=document.getElementById('cp-confirm-pass').value;
+  const err=document.getElementById('cpError');
+  err.textContent='';
+  if(!username||!oldPassword||!newPassword||!confirmPassword){err.textContent='ກະລຸນາໃສ່ຂໍ້ມູນໃຫ້ຄົບ';return;}
+  if(newPassword!==confirmPassword){err.textContent='Password ໃໝ່ບໍ່ກົງກັນ';return;}
+  if(newPassword.length<4){err.textContent='Password ໃໝ່ຕ້ອງມີຢ່າງນ້ອຍ 4 ຕົວອັກສອນ';return;}
+  try{
+    const res=await fetch('/api/auth/change-password',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,oldPassword,newPassword})});
+    const d=await res.json().catch(()=>({}));
+    if(!res.ok){err.textContent=d.error||'ປ່ຽນ password ບໍ່ໄດ້';return;}
+    ['cp-old-pass','cp-new-pass','cp-confirm-pass','login-pass'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+    document.getElementById('login-user').value=username;
+    document.getElementById('loginChangePanel').classList.remove('open');
+    toast('✓ ປ່ຽນ Password ສຳເລັດ');
+  }catch(e){
+    err.textContent='ເຊື່ອມຕໍ່ບໍ່ໄດ້';
+  }
 }
 
 async function logout(){

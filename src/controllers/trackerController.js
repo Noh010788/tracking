@@ -573,6 +573,36 @@ async function updatePassword(req, res) {
   }
 }
 
+async function changeOwnPassword(req, res) {
+  try {
+    const { username, oldPassword, newPassword } = req.body || {};
+    const uid = String(username || '').trim().toLowerCase();
+    const oldPass = String(oldPassword || '');
+    const newPass = String(newPassword || '');
+    if (!uid || !oldPass || !newPass) return res.status(400).json({ ok: false, error: 'Missing fields' });
+    if (newPass.length < 4) return res.status(400).json({ ok: false, error: 'Password must be at least 4 characters' });
+
+    const creds = await model.metaGet('adminCreds', model.DEFAULT.adminCreds);
+    if (uid === String(creds.username || '').toLowerCase()) {
+      if (oldPass !== String(creds.password || '')) return res.status(401).json({ ok: false, error: 'Old password is incorrect' });
+      await model.metaSet('adminCreds', { username: creds.username, password: newPass });
+      return res.json({ ok: true });
+    }
+
+    const r = await model.pool.query(
+      'SELECT id,password FROM users WHERE password<>$1 AND (lower(email)=$2 OR lower(name)=$2) LIMIT 1',
+      ['', uid],
+    );
+    if (!r.rows.length || String(r.rows[0].password || '') !== oldPass) {
+      return res.status(401).json({ ok: false, error: 'Old password is incorrect' });
+    }
+    await model.pool.query('UPDATE users SET password=$1 WHERE id=$2', [newPass, r.rows[0].id]);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+}
+
 async function getCredentials(req, res) {
   try {
     const c = await model.metaGet('adminCreds', model.DEFAULT.adminCreds);
@@ -657,6 +687,7 @@ async function testTelegram(req, res) {
 module.exports = {
   addIssueImages,
   approveApproval,
+  changeOwnPassword,
   createApproval,
   deleteApproval,
   createIssue,

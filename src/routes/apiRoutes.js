@@ -35,6 +35,7 @@ router.post('/auth/login', controller.login);
 router.get('/auth/session', controller.getSession);
 router.post('/auth/logout', controller.logout);
 router.put('/auth/password', controller.updatePassword);
+router.put('/auth/change-password', controller.changeOwnPassword);
 router.get('/auth/credentials', controller.getCredentials);
 
 router.get('/users', controller.listUsers);
