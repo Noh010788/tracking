@@ -143,7 +143,6 @@ CREATE TABLE IF NOT EXISTS issues (
   UNIQUE(tab, id)
 );
 CREATE INDEX IF NOT EXISTS idx_issues_tab ON issues(tab);
-CREATE INDEX IF NOT EXISTS idx_issues_company_tab ON issues(company, tab);
 `;
 
 async function metaGet(key, def) {
@@ -260,6 +259,7 @@ async function initDb() {
   await pool.query("ALTER TABLE issues ADD COLUMN IF NOT EXISTS category TEXT DEFAULT ''");
   await pool.query("ALTER TABLE issues ADD COLUMN IF NOT EXISTS requester TEXT DEFAULT ''");
   await pool.query("ALTER TABLE issues ADD COLUMN IF NOT EXISTS company TEXT DEFAULT ''");
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_issues_company_tab ON issues(company, tab)');
   await pool.query("ALTER TABLE issues ADD COLUMN IF NOT EXISTS approval_locked BOOLEAN NOT NULL DEFAULT FALSE");
   await pool.query('ALTER TABLE issues DROP CONSTRAINT IF EXISTS issues_tab_id_key');
   await pool.query(`
