@@ -25,6 +25,23 @@ test('approval UI exposes page, issue detail fields, and approval role checkboxe
   assert.match(html, /\/api\/approvals/);
 });
 
+test('approval submit page supports media attachments', () => {
+  assert.match(html, /id="approvalFileInput"/);
+  assert.match(html, /id="approvalMediaGrid"/);
+  assert.match(html, /function renderApprovalMedia/);
+  assert.match(html, /function uploadApprovalMedia/);
+  assert.match(html, /\/api\/approvals\/\$\{id\}\/images/);
+  assert.match(html, /<th style="width:90px">Media<\/th>/);
+});
+
+test('approval submit modal lets users choose the target tab', () => {
+  assert.match(html, /id="ap-tab"/);
+  assert.match(html, /function approvalSubmitTabs/);
+  assert.match(html, /function onApprovalCompanyChange/);
+  assert.match(html, /function onApprovalTabChange/);
+  assert.match(html, /body:JSON\.stringify\(\{tab:document\.getElementById\('ap-tab'\)\.value,issue\}\)/);
+});
+
 test('application requires the full login page before showing the tracker shell', () => {
   assert.match(html, /id="loginPage"/);
   assert.match(html, /id="appShell" class="app-shell locked"/);

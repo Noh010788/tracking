@@ -27,3 +27,12 @@ test('users can change their own password only after old password verification',
   assert.match(controller, /password=\$\{vals\.length\}|UPDATE users SET password=\$1 WHERE id=\$2/);
   assert.match(controller, /model\.metaSet\('adminCreds'/);
 });
+
+test('approval requests can upload and delete media attachments', () => {
+  assert.match(routes, /router\.post\('\/approvals\/:id\/images', imgUpload\.array\('images', 20\), controller\.addApprovalImages\)/);
+  assert.match(routes, /router\.delete\('\/approvals\/:id\/images\/:filename', controller\.deleteApprovalImage\)/);
+  assert.match(controller, /async function addApprovalImages/);
+  assert.match(controller, /async function deleteApprovalImage/);
+  assert.match(controller, /canEditApprovalRecord\(user, approval\)/);
+  assert.match(controller, /approvalModel\.updateApprovalImages/);
+});

@@ -487,6 +487,43 @@ async function updateApproval(req, res) {
   }
 }
 
+async function addApprovalImages(req, res) {
+  try {
+    const user = await currentSessionUser(req);
+    if (!user) return res.status(403).json({ error: 'APPROVAL_FORBIDDEN' });
+    const id = parseInt(req.params.id, 10);
+    const approval = await approvalModel.getApproval(id);
+    if (!approval) return res.status(404).json({ error: 'Not found' });
+    if (!canUseApprovalCompany(user, approval.company)) return res.status(403).json({ error: 'APPROVAL_COMPANY_FORBIDDEN' });
+    if (!canEditApprovalRecord(user, approval)) return res.status(403).json({ error: 'APPROVAL_EDIT_FORBIDDEN' });
+    const issue = approval.issue || {};
+    const images = (issue.images || []).concat((req.files || []).map((f) => f.filename));
+    const updated = await approvalModel.updateApprovalImages(id, images);
+    res.json({ ok: true, images: (updated.issue && updated.issue.images) || images });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+}
+
+async function deleteApprovalImage(req, res) {
+  try {
+    const user = await currentSessionUser(req);
+    if (!user) return res.status(403).json({ error: 'APPROVAL_FORBIDDEN' });
+    const id = parseInt(req.params.id, 10);
+    const approval = await approvalModel.getApproval(id);
+    if (!approval) return res.status(404).json({ error: 'Not found' });
+    if (!canUseApprovalCompany(user, approval.company)) return res.status(403).json({ error: 'APPROVAL_COMPANY_FORBIDDEN' });
+    if (!canEditApprovalRecord(user, approval)) return res.status(403).json({ error: 'APPROVAL_EDIT_FORBIDDEN' });
+    const issue = approval.issue || {};
+    const images = (issue.images || []).filter((f) => f !== req.params.filename);
+    try { fs.unlinkSync(path.join(UPLOADS_DIR, req.params.filename)); } catch {}
+    const updated = await approvalModel.updateApprovalImages(id, images);
+    res.json({ ok: true, images: (updated.issue && updated.issue.images) || images });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+}
+
 async function deleteApproval(req, res) {
   try {
     const user = await currentSessionUser(req);
@@ -685,11 +722,13 @@ async function testTelegram(req, res) {
 }
 
 module.exports = {
+  addApprovalImages,
   addIssueImages,
   approveApproval,
   changeOwnPassword,
   createApproval,
   deleteApproval,
+  deleteApprovalImage,
   createIssue,
   createTab,
   createUser,

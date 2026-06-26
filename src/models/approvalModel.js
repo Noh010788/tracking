@@ -184,6 +184,25 @@ async function updateApprovalIssue(id, issue) {
   return updated;
 }
 
+async function updateApprovalImages(id, images) {
+  const current = await getApproval(id);
+  if (!current) return null;
+  const updatedIssue = normalizeIssue({ ...(current.issue || {}), images });
+  const r = await pool.query(
+    'UPDATE approval_requests SET issue=$1::jsonb, updated_at=NOW() WHERE id=$2 RETURNING *',
+    [JSON.stringify(updatedIssue), id],
+  );
+
+  const updated = approvalRowToApi(r.rows[0]);
+  if (updated.trackerIssueId) {
+    await pool.query(
+      'UPDATE issues SET images=$1::jsonb WHERE company=$2 AND tab=$3 AND id=$4',
+      [JSON.stringify(updatedIssue.images || []), updated.company, updated.tab, updated.trackerIssueId],
+    );
+  }
+  return updated;
+}
+
 async function deleteApproval(id) {
   const r = await pool.query('DELETE FROM approval_requests WHERE id=$1 RETURNING *', [id]);
   return r.rows.length ? approvalRowToApi(r.rows[0]) : null;
@@ -241,4 +260,5 @@ module.exports = {
   normalizeIssue,
   rejectApproval,
   updateApprovalIssue,
+  updateApprovalImages,
 };

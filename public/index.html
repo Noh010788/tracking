@@ -481,11 +481,12 @@ tr:hover td{background:#fafaf8}
       <button class="modal-close" onclick="closeModal('approvalModal')">✕</button>
     </div>
     <div class="g3">
-      <div class="fr"><label>Company</label><select id="ap-company"></select></div>
+      <div class="fr"><label>Company</label><select id="ap-company" onchange="onApprovalCompanyChange()"></select></div>
+      <div class="fr"><label>Tab</label><select id="ap-tab" onchange="onApprovalTabChange()"></select></div>
       <div class="fr"><label>Part</label><select id="ap-part"></select></div>
-      <div class="fr"><label>Priority</label><select id="ap-priority"></select></div>
     </div>
     <div class="g3">
+      <div class="fr"><label>Priority</label><select id="ap-priority"></select></div>
       <div class="fr"><label>Status</label><select id="ap-status"></select></div>
       <div class="fr"><label>Category</label><select id="ap-category"></select></div>
     </div>
@@ -530,6 +531,15 @@ tr:hover td{background:#fafaf8}
       <div class="fr"><label>Fixed By</label><input type="text" id="ap-fixedBy" placeholder="ຊື່ຜູ້ແກ້ໄຂ"></div>
     </div>
     <div class="fr"><label>Remark</label><input type="text" id="ap-remark" placeholder="ໝາຍເຫດ..."></div>
+    <div class="fr">
+      <label>Media</label>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('approvalFileInput').click()">📎 Add Media</button>
+        <span class="approval-muted">Image / Video</span>
+        <input type="file" id="approvalFileInput" accept="image/*,video/*" multiple style="display:none" onchange="uploadApprovalMedia(this)">
+      </div>
+      <div class="media-grid" id="approvalMediaGrid"></div>
+    </div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:1rem">
       <button class="btn btn-ghost" onclick="closeModal('approvalModal')">ຍົກເລີກ</button>
       <button class="btn btn-primary" onclick="submitApproval()">Submit</button>
@@ -997,6 +1007,7 @@ function requireAuth(action,cb){
 let state={tabs:[],tabMeta:{},options:{parts:{},priorities:[],statuses:[],categories:[],companies:[]},issues:{},users:[]};
 let approvalRows=[];
 let approvalStatusFilters=new Set();
+let approvalPendingFiles=[];
 let currentTab='',lang='en',editingUserId=null,previewRowId=null,editingApprovalId=null,rejectingApprovalId=null;
 
 // ── Category colours ──────────────────────────────────────────────────────────
@@ -1383,21 +1394,30 @@ function renderApprovals(){
     ${statCard('CRC',counts.CRC||0,'var(--c-inprog-bg)','var(--c-inprog)')}
     ${statCard('Approves',counts.Approves||0,'var(--c-done-bg)','var(--c-done)')}
     ${statCard('Rejected',counts.Rejected||0,'#FEE2E2','#991B1B')}`;
-  document.getElementById('approvalThead').innerHTML=`<tr><th>No</th><th>Company</th><th>Tab</th><th>Status</th><th>Submit Date</th><th>CRC Date</th><th>CRC By</th><th>Approves Date</th><th>Approves By</th><th>Reason</th><th>${approvalText('issue')}</th><th>Requester</th><th>Tracker</th><th style="width:210px"></th></tr>`;
+  document.getElementById('approvalThead').innerHTML=`<tr><th>No</th><th>Company</th><th>Tab</th><th>Status</th><th>Submit Date</th><th>CRC Date</th><th>CRC By</th><th>Approves Date</th><th>Approves By</th><th>Reason</th><th>${approvalText('issue')}</th><th>Requester</th><th>Tracker</th><th style="width:90px">Media</th><th style="width:210px"></th></tr>`;
   const body=document.getElementById('approvalBody');
   const displayedRows=approvalStatusFilters.size?approvalRows.filter(r=>approvalStatusFilters.has(r.status)):approvalRows;
   if(!displayedRows.length){
-    body.innerHTML='<tr><td colspan="14"><div style="text-align:center;padding:3rem;color:var(--text3)">No Approval</div></td></tr>';
+    body.innerHTML='<tr><td colspan="15"><div style="text-align:center;padding:3rem;color:var(--text3)">No Approval</div></td></tr>';
     return;
   }
   body.innerHTML=displayedRows.map((r,i)=>{
     const issue=r.issue||{};
+    const imgs=issue.images||[];
     const crcBtn=r.status==='Submit'&&canApproval('crc')?`<button class="btn btn-sm" onclick="moveApproval(${r.id},'crc')">CRC</button>`:'';
     const approveBtn=r.status==='CRC'&&canApproval('approver')?`<button class="btn btn-primary btn-sm" onclick="moveApproval(${r.id},'approve')">Approves</button>`:'';
     const editBtn=canEditApprovalRow(r)?`<button class="btn btn-sm" onclick="openApprovalEditModal(${r.id})">Edit</button>`:'';
     const deleteBtn=canDeleteApprovalRow(r)?`<button class="btn btn-danger btn-sm" onclick="deleteApproval(${r.id})">Delete</button>`:'';
     const rejectBtn=canRejectApprovalRow(r)?`<button class="btn btn-danger btn-sm" onclick="openRejectApprovalModal(${r.id})">Reject</button>`:'';
     const tracker=r.trackerIssueId?`#${r.trackerIssueId}`:'—';
+    const mediaThumbs=imgs.slice(0,2).map(f=>{
+      const vid=isVideo(f);
+      const src='/uploads/'+f;
+      const inner=vid?`<div class="video-thumb-icon">▶</div>`:`<img class="media-thumb" src="${src}" loading="lazy">`;
+      return`<div class="media-thumb-wrap" onclick="openLightbox(${JSON.stringify(src)},${vid})" title="${vid?'Video':'Image'}: ${esc(f)}">${inner}<div class="media-overlay"><svg viewBox="0 0 20 20"><path d="M10 12a2 2 0 100-4 2 2 0 000 4z"/><path fill-rule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clip-rule="evenodd"/></svg></div></div>`;
+    }).join('');
+    const mediaBtn=canEditApprovalRow(r)?`<button class="img-add-btn" onclick="openApprovalEditModal(${r.id})" title="Media">${imgs.length?'🖼':'📎'}</button>`:'';
+    const mediaCell=`<div class="media-cell">${mediaThumbs}${imgs.length>2?`<span style="font-size:10px;color:var(--text2);font-weight:600">+${imgs.length-2}</span>`:''}${mediaBtn}</div>`;
     return`<tr>
       <td><span class="cell">${i+1}</span></td>
       <td><span class="cell">${esc(r.company)}</span></td>
@@ -1412,6 +1432,7 @@ function renderApprovals(){
       <td><span class="cell">${esc(approvalIssueText(issue))}</span></td>
       <td><span class="cell">${esc(issue.requester||'')}</span></td>
       <td><span class="cell">${tracker}</span></td>
+      <td><span class="cell">${mediaCell}</span></td>
       <td><span class="cell approval-actions">${editBtn}${deleteBtn}${rejectBtn}${crcBtn}${approveBtn}</span></td>
     </tr>`;
   }).join('');
@@ -1424,10 +1445,28 @@ function toggleApprovalStatusFilter(status){
 function fillSelect(id,values,empty){
   document.getElementById(id).innerHTML=(empty?'<option value=""></option>':'')+(values||[]).map(v=>`<option>${esc(v)}</option>`).join('');
 }
+function fillValueSelect(id,items,empty){
+  document.getElementById(id).innerHTML=(empty?'<option value=""></option>':'')+(items||[]).map(it=>`<option value="${esc(it.value)}">${esc(it.label)}</option>`).join('');
+}
 function setSelectValue(id,value){
   const el=document.getElementById(id);
   if(el&&!Array.from(el.options).some(o=>o.value===value))el.insertAdjacentHTML('afterbegin',`<option>${esc(value)}</option>`);
   if(el)el.value=value||'';
+}
+function approvalSubmitTabs(company){
+  const tabs=visibleTabs().filter(t=>!company||tabCompany(t)===company);
+  return tabs.map(t=>({value:t,label:tabLabel(t)}));
+}
+function onApprovalCompanyChange(){
+  const company=document.getElementById('ap-company').value;
+  const tabs=approvalSubmitTabs(company);
+  fillValueSelect('ap-tab',tabs,false);
+  if(tabs.length)document.getElementById('ap-tab').value=tabs[0].value;
+  onApprovalTabChange();
+}
+function onApprovalTabChange(){
+  const tab=document.getElementById('ap-tab').value;
+  fillSelect('ap-part',state.options.parts[tab]||[],false);
 }
 function openApprovalSubmitModal(){
   requireApproval('submitter',()=>{
@@ -1436,16 +1475,23 @@ function openApprovalSubmitModal(){
     const tab=currentTab||(visibleTabs()[0]||'');
     if(!tab){toast('ບໍ່ມີ Tab ທີ່ submit ໄດ້');return;}
     document.querySelector('#approvalModal .modal-title').textContent='Submit to CRC';
-    currentTab=tab;
-    fillSelect('ap-company',[tabCompany(tab)],false);
-    fillSelect('ap-part',state.options.parts[tab]||[],false);
+    const companies=[...new Set(visibleTabs().map(t=>tabCompany(t)).filter(Boolean))];
+    const company=selectedCompany()||tabCompany(tab);
+    fillSelect('ap-company',companies,false);
+    setSelectValue('ap-company',company);
+    fillValueSelect('ap-tab',approvalSubmitTabs(company),false);
+    setSelectValue('ap-tab',tabCompany(tab)===company?tab:(approvalSubmitTabs(company)[0]||{}).value);
+    onApprovalTabChange();
     fillSelect('ap-priority',state.options.priorities,false);
     fillSelect('ap-status',state.options.statuses,false);
     fillSelect('ap-category',state.options.categories||[],true);
+    approvalPendingFiles=[];
     ['issueEN','issueTH','issueLA','devBy','fixedBy','remark'].forEach(f=>document.getElementById('ap-'+f).value='');
     document.getElementById('ap-requester').value=currentUser.name||'';
     document.getElementById('ap-start').value=isoToDmy(new Date().toISOString().slice(0,10));
     ['end','doneDate','testDate'].forEach(f=>document.getElementById('ap-'+f).value='');
+    document.getElementById('approvalFileInput').value='';
+    renderApprovalMedia();
     document.getElementById('approvalModal').classList.add('open');
   });
 }
@@ -1458,11 +1504,13 @@ function openApprovalEditModal(id){
   const issue=row.issue||{};
   document.querySelector('#approvalModal .modal-title').textContent='Edit Approval';
   fillSelect('ap-company',[row.company],false);
+  fillValueSelect('ap-tab',[{value:tab,label:tabLabel(tab)}],false);
   fillSelect('ap-part',state.options.parts[tab]||[],false);
   fillSelect('ap-priority',state.options.priorities,false);
   fillSelect('ap-status',state.options.statuses,false);
   fillSelect('ap-category',state.options.categories||[],true);
   setSelectValue('ap-company',row.company||'');
+  setSelectValue('ap-tab',tab);
   setSelectValue('ap-part',issue.part||'');
   setSelectValue('ap-priority',issue.priority||'');
   setSelectValue('ap-status',issue.status||'');
@@ -1472,14 +1520,76 @@ function openApprovalEditModal(id){
   document.getElementById('ap-end').value=isoToDmy(issue.end||'');
   document.getElementById('ap-doneDate').value=isoToDmy(issue.doneDate||'');
   document.getElementById('ap-testDate').value=isoToDmy(issue.testDate||'');
+  approvalPendingFiles=[];
+  document.getElementById('approvalFileInput').value='';
+  renderApprovalMedia(row);
   document.getElementById('approvalModal').classList.add('open');
 }
 function readApprovalIssue(){
   return{company:document.getElementById('ap-company').value,part:document.getElementById('ap-part').value,priority:document.getElementById('ap-priority').value,status:document.getElementById('ap-status').value,issueEN:document.getElementById('ap-issueEN').value.trim(),issueTH:document.getElementById('ap-issueTH').value.trim(),issueLA:document.getElementById('ap-issueLA').value.trim(),start:dmyToIso(document.getElementById('ap-start').value),end:dmyToIso(document.getElementById('ap-end').value),doneDate:dmyToIso(document.getElementById('ap-doneDate').value),testDate:dmyToIso(document.getElementById('ap-testDate').value),category:document.getElementById('ap-category').value,requester:document.getElementById('ap-requester').value.trim(),devBy:document.getElementById('ap-devBy').value.trim(),fixedBy:document.getElementById('ap-fixedBy').value.trim(),remark:document.getElementById('ap-remark').value.trim()};
 }
+function approvalById(id){return approvalRows.find(r=>r.id===id);}
+function renderApprovalMedia(row){
+  row=row||approvalById(editingApprovalId);
+  const grid=document.getElementById('approvalMediaGrid');
+  if(!grid)return;
+  const imgs=(row&&row.issue&&row.issue.images)||[];
+  const pending=approvalPendingFiles||[];
+  if(!imgs.length&&!pending.length){
+    grid.innerHTML='<div style="padding:1rem;color:var(--text3);font-size:12px;text-align:center;grid-column:1/-1">ຍັງບໍ່ມີ Media</div>';
+    return;
+  }
+  const saved=imgs.map(f=>{
+    const vid=isVideo(f);
+    const src='/uploads/'+f;
+    const media=vid
+      ?`<video class="media-card-video" src="${src}" muted onclick="openLightbox(${JSON.stringify(src)},true)"></video>`
+      :`<img class="media-card-thumb" src="${src}" onclick="openLightbox(${JSON.stringify(src)},false)" loading="lazy">`;
+    const delBtn=canEditApprovalRow(row)?`<button type="button" class="media-card-del" onclick="deleteApprovalMedia(${row.id},'${f}')">✕ ລຶບ</button>`:'';
+    return`<div class="media-card">${media}<div class="media-card-footer"><span class="media-card-name">${vid?'▶ ':'🖼 '}${esc(f.split('_').slice(2).join('_')||f)}</span>${delBtn}</div></div>`;
+  }).join('');
+  const waiting=pending.map((f,i)=>`<div class="media-card"><div class="media-card-thumb" style="display:flex;align-items:center;justify-content:center;color:var(--text2);font-size:12px;padding:12px;text-align:center">${esc(f.name)}</div><div class="media-card-footer"><span class="media-card-name">Pending</span><button type="button" class="media-card-del" onclick="removePendingApprovalMedia(${i})">✕ ລຶບ</button></div></div>`).join('');
+  grid.innerHTML=saved+waiting;
+}
+function removePendingApprovalMedia(index){
+  approvalPendingFiles.splice(index,1);
+  renderApprovalMedia();
+}
+async function uploadApprovalMedia(input){
+  if(!input.files.length)return;
+  const files=Array.from(input.files);
+  if(editingApprovalId){
+    await uploadApprovalMediaFiles(editingApprovalId,files);
+  }else{
+    approvalPendingFiles=approvalPendingFiles.concat(files);
+    renderApprovalMedia();
+  }
+  input.value='';
+}
+async function uploadApprovalMediaFiles(id,files){
+  if(!files.length)return;
+  const fd=new FormData();
+  files.forEach(f=>fd.append('images',f));
+  toast('ກຳລັງອັບໂຫລດ Media...');
+  const res=await fetch(`/api/approvals/${id}/images`,{method:'POST',body:fd});
+  const d=await res.json().catch(()=>({}));
+  if(!res.ok){toast(d.error||'Upload Media ບໍ່ສຳເລັດ');return;}
+  const row=approvalById(id);
+  if(row){row.issue=row.issue||{};row.issue.images=d.images||[];renderApprovalMedia(row);renderApprovals();}
+  toast('Upload Media ສຳເລັດ');
+}
+async function deleteApprovalMedia(id,fn){
+  if(!confirm('ລຶບ '+fn+'?'))return;
+  const res=await fetch(`/api/approvals/${id}/images/${fn}`,{method:'DELETE'});
+  const d=await res.json().catch(()=>({}));
+  if(!res.ok){toast(d.error||'Delete Media ບໍ່ສຳເລັດ');return;}
+  const row=approvalById(id);
+  if(row){row.issue=row.issue||{};row.issue.images=d.images||[];renderApprovalMedia(row);renderApprovals();}
+}
 async function submitApproval(){
   const issue=readApprovalIssue();
   if(!issue.issueEN&&!issue.issueTH&&!issue.issueLA){alert('ກະລຸນາໃສ່ Issue ຢ່າງໜ້ອຍ 1 ພາສາ');return;}
+  if(!document.getElementById('ap-tab').value){alert('ກະລຸນາເລືອກ Tab');return;}
   if(editingApprovalId){
     const res=await fetch(`/api/approvals/${editingApprovalId}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({issue})});
     if(!res.ok){toast('Edit Approval ບໍ່ສຳເລັດ');return;}
@@ -1489,8 +1599,13 @@ async function submitApproval(){
     toast('Edit Approval ສຳເລັດ');
     return;
   }
-  const res=await fetch('/api/approvals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tab:currentTab,issue})});
+  const res=await fetch('/api/approvals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tab:document.getElementById('ap-tab').value,issue})});
   if(!res.ok){toast('Submit Approval ບໍ່ສຳເລັດ');return;}
+  const created=await res.json().catch(()=>null);
+  if(created&&created.id&&approvalPendingFiles.length){
+    await uploadApprovalMediaFiles(created.id,approvalPendingFiles);
+    approvalPendingFiles=[];
+  }
   closeModal('approvalModal');
   await loadApprovals();
   toast('Submit to CRC ສຳເລັດ');

@@ -27,6 +27,8 @@ router.get('/approvals', controller.listApprovals);
 router.post('/approvals', controller.createApproval);
 router.put('/approvals/:id', controller.updateApproval);
 router.delete('/approvals/:id', controller.deleteApproval);
+router.post('/approvals/:id/images', imgUpload.array('images', 20), controller.addApprovalImages);
+router.delete('/approvals/:id/images/:filename', controller.deleteApprovalImage);
 router.put('/approvals/:id/crc', controller.markApprovalCrc);
 router.put('/approvals/:id/approve', controller.approveApproval);
 router.put('/approvals/:id/reject', controller.rejectApproval);
