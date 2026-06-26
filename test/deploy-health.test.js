@@ -21,3 +21,10 @@ test('deploy exposes and checks an application health endpoint', () => {
   assert.match(compose, /healthcheck:/);
   assert.match(compose, /\/api\/health/);
 });
+
+test('app serves browser dependencies locally for fast first load', () => {
+  const app = fs.readFileSync(path.join(root, 'src', 'app.js'), 'utf8');
+
+  assert.match(app, /\/vendor\/xlsx\.full\.min\.js/);
+  assert.match(app, /xlsx\/dist\/xlsx\.full\.min\.js/);
+});

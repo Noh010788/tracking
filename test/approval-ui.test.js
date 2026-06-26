@@ -62,6 +62,12 @@ test('login page lets users change their own password with the old password', ()
   assert.match(html, /\/api\/auth\/change-password/);
 });
 
+test('login page avoids external render-blocking assets on first load', () => {
+  assert.doesNotMatch(html, /fonts\.googleapis\.com/);
+  assert.doesNotMatch(html, /cdnjs\.cloudflare\.com/);
+  assert.match(html, /src="\/vendor\/xlsx\.full\.min\.js"/);
+});
+
 test('tracker UI treats rejected approval issues as read only', () => {
   assert.match(html, /function isIssueLocked/);
   assert.match(html, /function canWriteIssue/);

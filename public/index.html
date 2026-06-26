@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>Centralize Retail — Issue Tracker</title>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root{
   --bg:#f4f3ef;--surface:#fff;--surface2:#f0efe9;--border:#e0ddd5;--border2:#ccc9be;
@@ -18,11 +17,11 @@
   --c-low-bg:#F0FDF4;--c-low:#166534;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:'IBM Plex Sans',sans-serif;background:var(--bg);color:var(--text);font-size:13px;min-height:100vh}
+body{font-family:Arial,'Noto Sans Lao','Segoe UI',sans-serif;background:var(--bg);color:var(--text);font-size:13px;min-height:100vh}
 
 .topbar{background:var(--text);color:#fff;padding:0 1.5rem;display:flex;align-items:center;justify-content:space-between;height:48px;position:sticky;top:0;z-index:100}
 .topbar-left{display:flex;align-items:center;gap:24px}
-.logo{font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:500;letter-spacing:.06em;cursor:pointer}
+.logo{font-family:Consolas,'Courier New',monospace;font-size:13px;font-weight:500;letter-spacing:.06em;cursor:pointer}
 .topbar-link{opacity:.82}
 .topbar-link:hover,.logo:hover{color:#fff;opacity:1}
 .logo span{color:#fbbf24}
@@ -77,7 +76,7 @@ body{font-family:'IBM Plex Sans',sans-serif;background:var(--bg);color:var(--tex
 
 /* Date picker input styled like button */
 .date-filter-wrap{display:flex;align-items:center;gap:4px}
-.date-filter-input{font-size:11px;font-family:'IBM Plex Mono',monospace;padding:5px 8px;border:1px solid var(--border2);border-radius:6px;background:var(--surface);color:var(--text);width:115px;cursor:pointer}
+.date-filter-input{font-size:11px;font-family:Consolas,'Courier New',monospace;padding:5px 8px;border:1px solid var(--border2);border-radius:6px;background:var(--surface);color:var(--text);width:115px;cursor:pointer}
 .date-filter-input:focus{outline:none;border-color:var(--accent)}
 .date-filter-sep{font-size:11px;color:var(--text3);font-weight:500}
 
@@ -120,13 +119,13 @@ tr:hover td{background:#fafaf8}
 
 /* Inline date — dd/mm/yyyy text input */
 .date-inline-wrap{display:flex;align-items:center;gap:3px}
-.date-text{font-size:11px;font-family:'IBM Plex Mono',monospace;color:var(--text2);min-width:80px;padding:2px 4px;border-radius:4px;border:1px solid transparent;cursor:pointer;background:none}
+.date-text{font-size:11px;font-family:Consolas,'Courier New',monospace;color:var(--text2);min-width:80px;padding:2px 4px;border-radius:4px;border:1px solid transparent;cursor:pointer;background:none}
 .date-text:hover{border-color:var(--border2);background:var(--surface)}
 .date-text.locked{cursor:default}
 .date-text.locked:hover{border-color:transparent;background:none}
 .date-real{position:absolute;opacity:0;pointer-events:none;width:0;height:0}
 .cal-icon{position:absolute;right:6px;top:50%;transform:translateY(-50%);font-size:13px;cursor:pointer;user-select:none;line-height:1}
-.date-modal-input{width:100%;font-size:13px;font-family:'IBM Plex Mono',monospace;padding:8px 32px 8px 10px;border:1px solid var(--border2);border-radius:7px;background:var(--surface);color:var(--text)}
+.date-modal-input{width:100%;font-size:13px;font-family:Consolas,'Courier New',monospace;padding:8px 32px 8px 10px;border:1px solid var(--border2);border-radius:7px;background:var(--surface);color:var(--text)}
 .date-modal-input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(37,99,235,.08)}
 
 /* Image/Media cell */
@@ -725,7 +724,7 @@ tr:hover td{background:#fafaf8}
 
 <div class="toast" id="toast"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="/vendor/xlsx.full.min.js"></script>
 <script>
 // ── Colour maps ───────────────────────────────────────────────────────────────
 const ST_BG={PENDING:'var(--c-pending-bg)','IN PROGRESS':'var(--c-inprog-bg)',DONE:'var(--c-done-bg)',CANCELLED:'var(--c-cancelled-bg)',Rejected:'#FEE2E2'};
@@ -1155,7 +1154,7 @@ function renderTable(){
     }).join('');
 
     const cell={
-      no:`<td style="text-align:center"><div class="cell" style="color:var(--text3);font-size:11px;font-family:'IBM Plex Mono',monospace">${r.id}</div></td>`,
+      no:`<td style="text-align:center"><div class="cell" style="color:var(--text3);font-size:11px;font-family:Consolas,'Courier New',monospace">${r.id}</div></td>`,
       company:`<td><div class="cell"><select class="part-pill" style="background:#E7F3FA;color:#0B5F88" ${selectDisabled} onchange="${canWrite?`pf(${r.id},'company',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${(r.company||'').replace(/'/g,"\\'")}'`}">${companyOpts}</select></div></td>`,
       category:`<td><div class="cell"><select class="part-pill" style="background:${cbg};color:${cc}" ${selectDisabled} onchange="${canWrite?`pf(${r.id},'category',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${(r.category||'').replace(/'/g,"\\'")}'`}">${catOpts}</select></div></td>`,
       part:`<td><div class="cell"><select class="part-pill" style="background:${pbg};color:${pc}" ${selectDisabled} onchange="${canWrite?`pf(${r.id},'part',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${r.part}'`}">${pOpts}</select></div></td>`,
@@ -1857,7 +1856,7 @@ function renderUserTable(){
   document.getElementById('userTable').innerHTML=`
     <thead><tr><th>ຊື່</th><th>Email</th><th>Role</th><th>Companies</th><th>Approval</th>${state.tabs.map(t=>`<th style="text-align:center;font-size:9px">${tabCompany(t)}<br>${tabLabel(t)}</th>`).join('')}<th style="width:70px"></th></tr></thead>
     <tbody>${state.users.map(u=>{
-      const perms=state.tabs.map(t=>{const p=u.tabs&&u.tabs[t]||{};const icons=[p.read?'R':'·',p.create?'C':'·',p.write?'W':'·',p.delete?'D':'·'];return`<td style="text-align:center"><span style="font-size:10px;font-family:'IBM Plex Mono',monospace;color:var(--text2);letter-spacing:1px">${icons.join('')}</span></td>`;}).join('');
+      const perms=state.tabs.map(t=>{const p=u.tabs&&u.tabs[t]||{};const icons=[p.read?'R':'·',p.create?'C':'·',p.write?'W':'·',p.delete?'D':'·'];return`<td style="text-align:center"><span style="font-size:10px;font-family:Consolas,'Courier New',monospace;color:var(--text2);letter-spacing:1px">${icons.join('')}</span></td>`;}).join('');
       const loginBadge=u.hasPassword?'<span title="login ໄດ້">🔑</span>':'<span title="ຍັງບໍ່ມີ password — login ບໍ່ໄດ້" style="opacity:.5">🚫</span>';
       const companyText=(u.companies||[]).join(', ')||'—';
       const ar=u.approvalRoles||{};
