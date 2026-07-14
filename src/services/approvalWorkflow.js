@@ -13,6 +13,7 @@ const ISSUE_FIELDS = [
   'issueEN',
   'issueTH',
   'issueLA',
+  'progress',
   'start',
   'end',
   'doneDate',
@@ -34,11 +35,15 @@ function normalizeIssue(input = {}) {
   for (const field of ISSUE_FIELDS) {
     if (field === 'images') {
       issue.images = Array.isArray(input.images) ? input.images : [];
+    } else if (field === 'progress') {
+      const n = Number.parseInt(input.progress, 10);
+      issue.progress = Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0;
     } else {
       issue[field] = String(input[field] || '').trim();
     }
   }
   issue.status = issue.status || 'PENDING';
+  if (issue.status === 'DONE') issue.progress = 100;
   return issue;
 }
 

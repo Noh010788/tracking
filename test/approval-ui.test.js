@@ -16,6 +16,7 @@ test('approval UI exposes page, issue detail fields, and approval role checkboxe
   assert.match(html, /id="rejectReason"/);
   assert.match(html, /id="approvalModal"/);
   assert.match(html, /id="ap-issueEN"/);
+  assert.match(html, /id="ap-progress"/);
   assert.match(html, /id="ap-requester"/);
   assert.match(html, /id="ap-requester"[^>]*readonly/);
   assert.match(html, /currentUser\.name/);
@@ -23,6 +24,15 @@ test('approval UI exposes page, issue detail fields, and approval role checkboxe
   assert.match(html, /id="ar_crc"/);
   assert.match(html, /id="ar_approver"/);
   assert.match(html, /\/api\/approvals/);
+});
+
+test('tracker UI exposes editable progress percent for incomplete tasks', () => {
+  assert.match(html, /Progress %/);
+  assert.match(html, /key:'progress'/);
+  assert.match(html, /function changeIssueProgress/);
+  assert.match(html, /function isCompleteStatus/);
+  assert.match(html, /id="f-progress"/);
+  assert.match(html, /class="progress-input"/);
 });
 
 test('approval submit page supports media attachments', () => {

@@ -239,7 +239,9 @@ async function createIssue(req, res) {
     for (const [apiKey, col] of Object.entries(model.FIELD_MAP)) {
       if (col === 'images') continue;
       cols.push(col);
-      vals.push(col === 'company' ? parsed.company : (b[apiKey] || '').toString());
+      if (col === 'company') vals.push(parsed.company);
+      else if (col === 'progress') vals.push(model.normalizeProgress(b[apiKey], b.status));
+      else vals.push((b[apiKey] || '').toString());
     }
     cols.push('images');
     vals.push(JSON.stringify(b.images || []));
@@ -272,6 +274,17 @@ async function updateIssue(req, res) {
       if (col === 'images') {
         vals.push(JSON.stringify(b.images || []));
         sets.push(`images=$${vals.length}::jsonb`);
+      } else if (col === 'progress') {
+        vals.push(model.normalizeProgress(b[apiKey], b.status || before.status));
+        sets.push(`${col}=$${vals.length}`);
+      } else if (col === 'status') {
+        const nextStatus = (b[apiKey] || '').toString();
+        vals.push(nextStatus);
+        sets.push(`${col}=$${vals.length}`);
+        if (!('progress' in b)) {
+          vals.push(model.normalizeProgress(before.progress, nextStatus));
+          sets.push(`progress=$${vals.length}`);
+        }
       } else {
         vals.push(col === 'company' ? parsed.company : (b[apiKey] || '').toString());
         sets.push(`${col}=$${vals.length}`);
@@ -370,7 +383,7 @@ async function importIssues(req, res) {
     await client.query('BEGIN');
     let id = (await client.query('SELECT COALESCE(MAX(id),0) AS n FROM issues WHERE company=$1 AND tab=$2', [parsed.company, tab])).rows[0].n;
     let added = 0;
-    const cols = ['tab', 'id', 'company', 'part', 'priority', 'status', 'issue_en', 'issue_th', 'issue_la', 'start_date', 'end_date', 'done_date', 'test_date', 'category', 'requester', 'dev_by', 'fixed_by', 'remark', 'images'];
+    const cols = ['tab', 'id', 'company', 'part', 'priority', 'status', 'issue_en', 'issue_th', 'issue_la', 'progress', 'start_date', 'end_date', 'done_date', 'test_date', 'category', 'requester', 'dev_by', 'fixed_by', 'remark', 'images'];
     for (const row of rows) {
       id++;
       const vals = [
@@ -383,6 +396,7 @@ async function importIssues(req, res) {
         String(row['Issue (EN)'] || row.Issue || '').trim(),
         String(row['Issue (TH)'] || '').trim(),
         String(row['Issue (LA)'] || '').trim(),
+        model.normalizeProgress(row['Progress %'] || row.Progress, String(row.Status || 'PENDING').trim()),
         fmt(row['Start Date']),
         fmt(row['End Date']),
         fmt(row['Done Date']),

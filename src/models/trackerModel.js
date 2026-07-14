@@ -47,6 +47,7 @@ const FIELD_MAP = {
   issueEN: 'issue_en',
   issueTH: 'issue_th',
   issueLA: 'issue_la',
+  progress: 'progress',
   start: 'start_date',
   end: 'end_date',
   doneDate: 'done_date',
@@ -69,6 +70,7 @@ function rowToApi(r) {
     issueEN: r.issue_en,
     issueTH: r.issue_th,
     issueLA: r.issue_la,
+    progress: Number.isFinite(Number(r.progress)) ? Number(r.progress) : 0,
     start: r.start_date,
     end: r.end_date,
     doneDate: r.done_date,
@@ -135,6 +137,7 @@ CREATE TABLE IF NOT EXISTS issues (
   company TEXT DEFAULT '',
   part TEXT DEFAULT '', priority TEXT DEFAULT '', status TEXT DEFAULT '',
   issue_en TEXT DEFAULT '', issue_th TEXT DEFAULT '', issue_la TEXT DEFAULT '',
+  progress INT NOT NULL DEFAULT 0,
   start_date TEXT DEFAULT '', end_date TEXT DEFAULT '', done_date TEXT DEFAULT '', test_date TEXT DEFAULT '',
   category TEXT DEFAULT '', requester TEXT DEFAULT '',
   dev_by TEXT DEFAULT '', fixed_by TEXT DEFAULT '', remark TEXT DEFAULT '',
@@ -187,7 +190,7 @@ async function importDocument(d) {
     }
     await client.query("SELECT setval('users_id_seq', GREATEST((SELECT COALESCE(MAX(id),1) FROM users),1))");
 
-    const cols = ['company', 'part', 'priority', 'status', 'issue_en', 'issue_th', 'issue_la', 'start_date', 'end_date', 'done_date', 'test_date', 'category', 'requester', 'dev_by', 'fixed_by', 'remark'];
+    const cols = ['company', 'part', 'priority', 'status', 'issue_en', 'issue_th', 'issue_la', 'progress', 'start_date', 'end_date', 'done_date', 'test_date', 'category', 'requester', 'dev_by', 'fixed_by', 'remark'];
     for (const t of Object.keys(d.issues || {})) {
       for (const r of (d.issues[t] || [])) {
         const company = r.company || defaultCompany;
@@ -201,6 +204,7 @@ async function importDocument(d) {
           r.issueEN || '',
           r.issueTH || '',
           r.issueLA || '',
+          normalizeProgress(r.progress, r.status),
           r.start || '',
           r.end || '',
           r.doneDate || '',
@@ -256,6 +260,7 @@ async function initDb() {
     END $$;
   `);
   await pool.query("ALTER TABLE issues ADD COLUMN IF NOT EXISTS test_date TEXT DEFAULT ''");
+  await pool.query('ALTER TABLE issues ADD COLUMN IF NOT EXISTS progress INT NOT NULL DEFAULT 0');
   await pool.query("ALTER TABLE issues ADD COLUMN IF NOT EXISTS category TEXT DEFAULT ''");
   await pool.query("ALTER TABLE issues ADD COLUMN IF NOT EXISTS requester TEXT DEFAULT ''");
   await pool.query("ALTER TABLE issues ADD COLUMN IF NOT EXISTS company TEXT DEFAULT ''");
@@ -329,6 +334,13 @@ async function initDb() {
   }
 }
 
+function normalizeProgress(value, status = '') {
+  if (String(status || '').toUpperCase() === 'DONE') return 100;
+  const n = Number.parseInt(value, 10);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(99, n));
+}
+
 function parseTabParam(value) {
   const key = String(value || '');
   return { key, company: tabCompanyFromKey(key), name: tabNameFromKey(key) };
@@ -383,6 +395,7 @@ module.exports = {
   metaGet,
   metaSet,
   nextIssueId,
+  normalizeProgress,
   parseTabParam,
   renameTabInUserPerms,
   rowToApi,

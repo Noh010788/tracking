@@ -123,6 +123,10 @@ tr:hover td{background:#fafaf8}
 .date-text:hover{border-color:var(--border2);background:var(--surface)}
 .date-text.locked{cursor:default}
 .date-text.locked:hover{border-color:transparent;background:none}
+.progress-input{width:62px;height:24px;border:1px solid var(--border2);border-radius:7px;background:var(--surface);text-align:center;font-size:12px;font-weight:700;color:var(--c-inprog);outline:none}
+.progress-input:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(37,99,235,.12)}
+.progress-input:disabled{background:var(--surface2);color:var(--text2);cursor:default}
+.progress-wrap{display:inline-flex;align-items:center;gap:4px;color:var(--text2);font-size:11px;font-weight:700}
 .date-real{position:absolute;opacity:0;pointer-events:none;width:0;height:0}
 .cal-icon{position:absolute;right:6px;top:50%;transform:translateY(-50%);font-size:13px;cursor:pointer;user-select:none;line-height:1}
 .date-modal-input{width:100%;font-size:13px;font-family:Consolas,'Courier New',monospace;padding:8px 32px 8px 10px;border:1px solid var(--border2);border-radius:7px;background:var(--surface);color:var(--text)}
@@ -422,6 +426,7 @@ tr:hover td{background:#fafaf8}
     </div>
     <div class="g3">
       <div class="fr"><label>Status</label><select id="f-status"></select></div>
+      <div class="fr"><label>Progress %</label><input type="number" id="f-progress" min="0" max="99" value="0"></div>
       <div class="fr"><label>Category</label><select id="f-category"></select></div>
     </div>
     <div class="fr"><label>Issue (EN)</label><textarea id="f-issueEN" placeholder="English..."></textarea></div>
@@ -487,6 +492,9 @@ tr:hover td{background:#fafaf8}
     <div class="g3">
       <div class="fr"><label>Priority</label><select id="ap-priority"></select></div>
       <div class="fr"><label>Status</label><select id="ap-status"></select></div>
+      <div class="fr"><label>Progress %</label><input type="number" id="ap-progress" min="0" max="99" value="0"></div>
+    </div>
+    <div class="g3">
       <div class="fr"><label>Category</label><select id="ap-category"></select></div>
     </div>
     <div class="fr"><label>Issue (EN)</label><textarea id="ap-issueEN" placeholder="English..."></textarea></div>
@@ -696,7 +704,7 @@ tr:hover td{background:#fafaf8}
       <button class="modal-close" onclick="closeModal('importModal')">✕</button>
     </div>
     <p style="font-size:12px;color:var(--text2);margin-bottom:1rem;line-height:1.7">Tab: <strong id="importTabLabel"></strong><br>
-    Columns: <code style="font-size:11px;background:var(--surface2);padding:2px 6px;border-radius:4px">Company · Part · Priority · Status · Issue (EN) · Issue (TH) · Issue (LA) · Start Date · End Date · Done Date · Test Date · Category · Requester · Dev By · Fixed By · Remark</code></p>
+    Columns: <code style="font-size:11px;background:var(--surface2);padding:2px 6px;border-radius:4px">Company · Part · Priority · Status · Progress % · Issue (EN) · Issue (TH) · Issue (LA) · Start Date · End Date · Done Date · Test Date · Category · Requester · Dev By · Fixed By · Remark</code></p>
     <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()"
       ondrop="handleDrop(event)" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')">
       <div style="font-size:28px;margin-bottom:8px">📂</div>
@@ -1016,7 +1024,7 @@ function getCat(c){return CAT_COLS[c]||getPC(c||'—');}
 // ── Column show/hide ──────────────────────────────────────────────────────────
 const COL_DEFS=[
   {key:'no',label:'No'},{key:'company',label:'Company'},{key:'category',label:'Category'},{key:'part',label:'Part'},
-  {key:'priority',label:'Priority'},{key:'status',label:'Status'},{key:'issue',label:'Issue'},
+  {key:'priority',label:'Priority'},{key:'status',label:'Status'},{key:'progress',label:'Progress %'},{key:'issue',label:'Issue'},
   {key:'start',label:'Start Date'},{key:'end',label:'End Date'},{key:'done',label:'Done Date'},
   {key:'test',label:'Test Date'},{key:'requester',label:'Requester'},{key:'devBy',label:'Dev By'},{key:'fixedBy',label:'Fixed By'},
   {key:'remark',label:'Remark'},{key:'media',label:'Media'}
@@ -1108,6 +1116,7 @@ function renderTable(){
     part:'<th style="width:108px">Part</th>',
     priority:'<th style="width:98px">Priority</th>',
     status:'<th style="width:112px">Status</th>',
+    progress:'<th style="width:92px">Progress %</th>',
     issue:`<th>${issLabel}</th>`,
     start:'<th style="width:108px">Start Date</th>',
     end:'<th style="width:108px">End Date</th>',
@@ -1159,7 +1168,8 @@ function renderTable(){
       category:`<td><div class="cell"><select class="part-pill" style="background:${cbg};color:${cc}" ${selectDisabled} onchange="${canWrite?`pf(${r.id},'category',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${(r.category||'').replace(/'/g,"\\'")}'`}">${catOpts}</select></div></td>`,
       part:`<td><div class="cell"><select class="part-pill" style="background:${pbg};color:${pc}" ${selectDisabled} onchange="${canWrite?`pf(${r.id},'part',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${r.part}'`}">${pOpts}</select></div></td>`,
       priority:`<td><div class="cell"><select class="badge-pill" style="background:${prBg};color:${prC}" ${selectDisabled} onchange="${canWrite?`pf(${r.id},'priority',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${r.priority}'`}">${prOpts}</select></div></td>`,
-      status:`<td><div class="cell"><select class="badge-pill" style="background:${stBg};color:${stC}" ${selectDisabled} onchange="${canWrite?`pf(${r.id},'status',this.value);renderTable()`:`requireAuth('write',()=>{});this.value='${r.status}'`}">${stOpts}</select></div></td>`,
+      status:`<td><div class="cell"><select class="badge-pill" style="background:${stBg};color:${stC}" ${selectDisabled} onchange="${canWrite?`changeIssueStatus(${r.id},this.value)`:`requireAuth('write',()=>{});this.value='${r.status}'`}">${stOpts}</select></div></td>`,
+      progress:`<td><div class="cell" style="text-align:center"><span class="progress-wrap"><input class="progress-input" type="number" min="0" max="${isCompleteStatus(r.status)?100:99}" value="${progressValue(r)}" ${canWrite&&!isCompleteStatus(r.status)?'':'disabled'} onchange="changeIssueProgress(${r.id},this.value)" onkeydown="if(event.key==='Enter')this.blur()">%</span></div></td>`,
       issue:`<td><div class="cell"><div class="${edClass}" ${edAttr} data-ph="${issueKey}..." onblur="${canWrite?`pf(${r.id},'${issueKey}',this.innerText)`:''}">${issueField}</div></div></td>`,
       start:`<td><div class="cell">${inlineDateCell(r.id,'start',r.start)}</div></td>`,
       end:`<td><div class="cell">${inlineDateCell(r.id,'end',r.end)}</div></td>`,
@@ -1262,6 +1272,14 @@ function issueById(id){
 function isIssueLocked(row){
   return !!(row&&row.approvalLocked);
 }
+function isCompleteStatus(status){
+  return ['DONE','COMPLETE','COMPLETED'].includes(String(status||'').toUpperCase());
+}
+function progressValue(row){
+  if(isCompleteStatus(row&&row.status))return 100;
+  const n=parseInt(row&&row.progress,10);
+  return Number.isFinite(n)?Math.max(0,Math.min(99,n)):0;
+}
 function canWriteIssue(row){
   return can('write')&&!isIssueLocked(row);
 }
@@ -1282,6 +1300,24 @@ async function pf(id,field,val){
   }
   if(['company','part','priority','status'].includes(field))renderTable();else renderStats();
 }
+function changeIssueStatus(id,status){
+  const row=issueById(id);
+  if(row){
+    row.status=status;
+    row.progress=isCompleteStatus(status)?100:progressValue(row);
+  }
+  pf(id,'status',status);
+  renderTable();
+}
+function changeIssueProgress(id,value){
+  const row=issueById(id);
+  if(!row)return;
+  if(isCompleteStatus(row.status)){toast('Status ສຳເລັດແລ້ວ Progress = 100%');renderTable();return;}
+  const n=Math.max(0,Math.min(99,parseInt(value,10)||0));
+  row.progress=n;
+  pf(id,'progress',String(n));
+  renderTable();
+}
 
 async function deleteIssue(id){
   const row=issueById(id);
@@ -1301,6 +1337,7 @@ function openAddModal(){
   document.getElementById('f-status').innerHTML=state.options.statuses.map(s=>`<option>${s}</option>`).join('');
   document.getElementById('f-category').innerHTML='<option value=""></option>'+(state.options.categories||[]).map(c=>`<option>${c}</option>`).join('');
   ['issueEN','issueTH','issueLA','requester','devBy','fixedBy','remark'].forEach(f=>document.getElementById('f-'+f).value='');
+  document.getElementById('f-progress').value='0';
   document.getElementById('f-start').value=isoToDmy(new Date().toISOString().slice(0,10));
   document.getElementById('f-end').value='';
   document.getElementById('f-doneDate').value='';
@@ -1309,7 +1346,7 @@ function openAddModal(){
 }
 
 async function saveIssue(){
-  const payload={company:document.getElementById('f-company').value,part:document.getElementById('f-part').value,priority:document.getElementById('f-priority').value,status:document.getElementById('f-status').value,issueEN:document.getElementById('f-issueEN').value.trim(),issueTH:document.getElementById('f-issueTH').value.trim(),issueLA:document.getElementById('f-issueLA').value.trim(),start:dmyToIso(document.getElementById('f-start').value),end:dmyToIso(document.getElementById('f-end').value),doneDate:dmyToIso(document.getElementById('f-doneDate').value),testDate:dmyToIso(document.getElementById('f-testDate').value),category:document.getElementById('f-category').value,requester:document.getElementById('f-requester').value.trim(),devBy:document.getElementById('f-devBy').value.trim(),fixedBy:document.getElementById('f-fixedBy').value.trim(),remark:document.getElementById('f-remark').value.trim()};
+  const payload={company:document.getElementById('f-company').value,part:document.getElementById('f-part').value,priority:document.getElementById('f-priority').value,status:document.getElementById('f-status').value,progress:document.getElementById('f-progress').value,issueEN:document.getElementById('f-issueEN').value.trim(),issueTH:document.getElementById('f-issueTH').value.trim(),issueLA:document.getElementById('f-issueLA').value.trim(),start:dmyToIso(document.getElementById('f-start').value),end:dmyToIso(document.getElementById('f-end').value),doneDate:dmyToIso(document.getElementById('f-doneDate').value),testDate:dmyToIso(document.getElementById('f-testDate').value),category:document.getElementById('f-category').value,requester:document.getElementById('f-requester').value.trim(),devBy:document.getElementById('f-devBy').value.trim(),fixedBy:document.getElementById('f-fixedBy').value.trim(),remark:document.getElementById('f-remark').value.trim()};
   if(!payload.issueEN&&!payload.issueTH&&!payload.issueLA){alert('ກະລຸນາໃສ່ Task ຢ່າງໜ້ອຍ 1 ພາສາ');return;}
   const res=await fetch(`/api/issues/${encodeURIComponent(currentTab)}${actorQ()}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   const nr=await res.json();
@@ -1484,6 +1521,7 @@ function openApprovalSubmitModal(){
     fillSelect('ap-priority',state.options.priorities,false);
     fillSelect('ap-status',state.options.statuses,false);
     fillSelect('ap-category',state.options.categories||[],true);
+    document.getElementById('ap-progress').value='0';
     approvalPendingFiles=[];
     ['issueEN','issueTH','issueLA','devBy','fixedBy','remark'].forEach(f=>document.getElementById('ap-'+f).value='');
     document.getElementById('ap-requester').value=currentUser.name||'';
@@ -1514,6 +1552,7 @@ function openApprovalEditModal(id){
   setSelectValue('ap-priority',issue.priority||'');
   setSelectValue('ap-status',issue.status||'');
   setSelectValue('ap-category',issue.category||'');
+  document.getElementById('ap-progress').value=progressValue(issue);
   ['issueEN','issueTH','issueLA','requester','devBy','fixedBy','remark'].forEach(f=>document.getElementById('ap-'+f).value=issue[f]||'');
   document.getElementById('ap-start').value=isoToDmy(issue.start||'');
   document.getElementById('ap-end').value=isoToDmy(issue.end||'');
@@ -1525,7 +1564,7 @@ function openApprovalEditModal(id){
   document.getElementById('approvalModal').classList.add('open');
 }
 function readApprovalIssue(){
-  return{company:document.getElementById('ap-company').value,part:document.getElementById('ap-part').value,priority:document.getElementById('ap-priority').value,status:document.getElementById('ap-status').value,issueEN:document.getElementById('ap-issueEN').value.trim(),issueTH:document.getElementById('ap-issueTH').value.trim(),issueLA:document.getElementById('ap-issueLA').value.trim(),start:dmyToIso(document.getElementById('ap-start').value),end:dmyToIso(document.getElementById('ap-end').value),doneDate:dmyToIso(document.getElementById('ap-doneDate').value),testDate:dmyToIso(document.getElementById('ap-testDate').value),category:document.getElementById('ap-category').value,requester:document.getElementById('ap-requester').value.trim(),devBy:document.getElementById('ap-devBy').value.trim(),fixedBy:document.getElementById('ap-fixedBy').value.trim(),remark:document.getElementById('ap-remark').value.trim()};
+  return{company:document.getElementById('ap-company').value,part:document.getElementById('ap-part').value,priority:document.getElementById('ap-priority').value,status:document.getElementById('ap-status').value,progress:document.getElementById('ap-progress').value,issueEN:document.getElementById('ap-issueEN').value.trim(),issueTH:document.getElementById('ap-issueTH').value.trim(),issueLA:document.getElementById('ap-issueLA').value.trim(),start:dmyToIso(document.getElementById('ap-start').value),end:dmyToIso(document.getElementById('ap-end').value),doneDate:dmyToIso(document.getElementById('ap-doneDate').value),testDate:dmyToIso(document.getElementById('ap-testDate').value),category:document.getElementById('ap-category').value,requester:document.getElementById('ap-requester').value.trim(),devBy:document.getElementById('ap-devBy').value.trim(),fixedBy:document.getElementById('ap-fixedBy').value.trim(),remark:document.getElementById('ap-remark').value.trim()};
 }
 function approvalById(id){return approvalRows.find(r=>r.id===id);}
 function renderApprovalMedia(row){
@@ -2089,7 +2128,7 @@ async function handleFile(file){
 }
 function downloadTemplate(e){
   e.preventDefault();
-  const ws=XLSX.utils.aoa_to_sheet([['Company','Part','Priority','Status','Issue (EN)','Issue (TH)','Issue (LA)','Start Date','End Date','Done Date','Test Date','Category','Requester','Dev By','Fixed By','Remark']]);
+  const ws=XLSX.utils.aoa_to_sheet([['Company','Part','Priority','Status','Progress %','Issue (EN)','Issue (TH)','Issue (LA)','Start Date','End Date','Done Date','Test Date','Category','Requester','Dev By','Fixed By','Remark']]);
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Issues');XLSX.writeFile(wb,'issue_template.xlsx');
 }
 

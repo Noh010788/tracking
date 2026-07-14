@@ -100,7 +100,7 @@ async function approveAndCreateIssue(id, actor = '') {
       'SELECT COALESCE(MAX(id),0)+1 AS n FROM issues WHERE company=$1 AND tab=$2',
       [approval.company, tab],
     )).rows[0].n;
-    const cols = ['tab', 'id', 'company', 'part', 'priority', 'status', 'issue_en', 'issue_th', 'issue_la', 'start_date', 'end_date', 'done_date', 'test_date', 'category', 'requester', 'dev_by', 'fixed_by', 'remark', 'images'];
+    const cols = ['tab', 'id', 'company', 'part', 'priority', 'status', 'issue_en', 'issue_th', 'issue_la', 'progress', 'start_date', 'end_date', 'done_date', 'test_date', 'category', 'requester', 'dev_by', 'fixed_by', 'remark', 'images'];
     const vals = [
       tab,
       nextId,
@@ -111,6 +111,7 @@ async function approveAndCreateIssue(id, actor = '') {
       payload.issueEN || '',
       payload.issueTH || '',
       payload.issueLA || '',
+      payload.progress || 0,
       payload.start || '',
       payload.end || '',
       payload.doneDate || '',
@@ -156,9 +157,9 @@ async function updateApprovalIssue(id, issue) {
     await pool.query(
       `UPDATE issues
        SET part=$1, priority=$2, status=$3, issue_en=$4, issue_th=$5, issue_la=$6,
-           start_date=$7, end_date=$8, done_date=$9, test_date=$10, category=$11,
-           requester=$12, dev_by=$13, fixed_by=$14, remark=$15
-       WHERE company=$16 AND tab=$17 AND id=$18`,
+           progress=$7, start_date=$8, end_date=$9, done_date=$10, test_date=$11, category=$12,
+           requester=$13, dev_by=$14, fixed_by=$15, remark=$16
+       WHERE company=$17 AND tab=$18 AND id=$19`,
       [
         updatedIssue.part || '',
         updatedIssue.priority || '',
@@ -166,6 +167,7 @@ async function updateApprovalIssue(id, issue) {
         updatedIssue.issueEN || '',
         updatedIssue.issueTH || '',
         updatedIssue.issueLA || '',
+        updatedIssue.progress || 0,
         updatedIssue.start || '',
         updatedIssue.end || '',
         updatedIssue.doneDate || '',

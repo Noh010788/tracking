@@ -10,6 +10,7 @@ const TG_LABELS = {
   issueEN: 'Issue(EN)',
   issueTH: 'Issue(TH)',
   issueLA: 'Issue(LA)',
+  progress: 'Progress %',
   start: 'Start',
   end: 'End',
   doneDate: 'Done',

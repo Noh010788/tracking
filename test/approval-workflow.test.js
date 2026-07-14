@@ -21,6 +21,7 @@ test('buildApprovalRecord starts new requests at Submit with issue-tracker field
     part: 'PR PO',
     priority: 'Urgent',
     status: 'PENDING',
+    progress: 35,
     issueEN: 'Need approval',
     issueTH: '',
     issueLA: '',
@@ -41,6 +42,7 @@ test('buildApprovalRecord starts new requests at Submit with issue-tracker field
   assert.equal(record.approvesDate, '');
   assert.equal(record.issue.company, 'LOD');
   assert.equal(record.issue.issueEN, 'Need approval');
+  assert.equal(record.issue.progress, 35);
 });
 
 test('nextApprovalUpdate moves records through CRC and Approves dates', () => {
@@ -58,7 +60,7 @@ test('nextApprovalUpdate moves records through CRC and Approves dates', () => {
 
 test('buildTrackerIssuePayload sends approved data to tracker without approval-only fields', () => {
   const approved = nextApprovalUpdate(
-    nextApprovalUpdate(buildApprovalRecord({ company: 'LOD', tab: 'Store', issueEN: 'Approved issue' }, '2026-06-12'), APPROVAL_STATUSES.CRC, '2026-06-13'),
+    nextApprovalUpdate(buildApprovalRecord({ company: 'LOD', tab: 'Store', issueEN: 'Approved issue', progress: 60 }, '2026-06-12'), APPROVAL_STATUSES.CRC, '2026-06-13'),
     APPROVAL_STATUSES.APPROVES,
     '2026-06-14',
   );
@@ -66,6 +68,7 @@ test('buildTrackerIssuePayload sends approved data to tracker without approval-o
 
   assert.equal(payload.company, 'LOD');
   assert.equal(payload.issueEN, 'Approved issue');
+  assert.equal(payload.progress, 60);
   assert.equal(payload.tab, undefined);
   assert.equal(payload.submitDate, undefined);
   assert.equal(payload.crcDate, undefined);

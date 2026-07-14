@@ -9,6 +9,7 @@ const ISSUE_HEADERS = [
   'Part',
   'Priority',
   'Status',
+  'Progress %',
   'Issue (EN)',
   'Issue (TH)',
   'Issue (LA)',
@@ -279,6 +280,7 @@ function addIssueSheet(workbook, tab, issues, usedNames) {
     { width: 18 },
     { width: 12 },
     { width: 14 },
+    { width: 12 },
     { width: 42 },
     { width: 42 },
     { width: 42 },
@@ -302,6 +304,7 @@ function addIssueSheet(workbook, tab, issues, usedNames) {
       issue.part || '',
       issue.priority || '',
       issue.status || '',
+      issue.progress || 0,
       issue.issueEN || '',
       issue.issueTH || '',
       issue.issueLA || '',
@@ -319,7 +322,7 @@ function addIssueSheet(workbook, tab, issues, usedNames) {
       border(cell, 'E5E1D9');
     });
   });
-  ws.autoFilter = { from: 'A1', to: 'Q1' };
+  ws.autoFilter = { from: 'A1', to: 'R1' };
   return ws;
 }
 

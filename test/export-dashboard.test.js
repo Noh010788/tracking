@@ -26,6 +26,7 @@ const sampleData = {
         part: 'PR PO',
         priority: 'Urgent',
         status: 'DONE',
+        progress: 100,
         issueEN: 'Completed issue',
         start: '2026-06-01',
         doneDate: '2026-06-02',
@@ -40,6 +41,7 @@ const sampleData = {
         part: 'PR PO',
         priority: 'Urgent',
         status: 'PENDING',
+        progress: 40,
         issueEN: 'Open issue',
         devBy: 'ALEX',
       },
@@ -122,7 +124,9 @@ test('createDashboardWorkbookBuffer creates a styled dashboard workbook', async 
   assert.equal(dashboard.getCell('A14').value, 'Supply Chain');
   assert.equal(workbook.getWorksheet('Supply Chain').getCell('A1').value, 'No');
   assert.equal(workbook.getWorksheet('Supply Chain').getCell('B1').value, 'Company');
+  assert.equal(workbook.getWorksheet('Supply Chain').getCell('G1').value, 'Progress %');
   assert.equal(workbook.getWorksheet('Supply Chain').getCell('B2').value, 'LOD');
+  assert.equal(workbook.getWorksheet('Supply Chain').getCell('G3').value, 40);
 });
 
 test('createDashboardWorkbookBuffer filters issue sheets by allowed company', async () => {
