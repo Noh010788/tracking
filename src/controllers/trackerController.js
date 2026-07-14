@@ -117,6 +117,12 @@ async function updateOptions(req, res) {
       await model.metaSet('priorities', values || []);
     } else if (type === 'statuses') {
       await model.metaSet('statuses', values || []);
+    } else if (type === 'statusProgress') {
+      const cleaned = {};
+      for (const [status, progress] of Object.entries(values || {})) {
+        cleaned[String(status)] = model.normalizeProgress(progress, status);
+      }
+      await model.metaSet('statusProgress', cleaned);
     } else if (type === 'categories') {
       await model.metaSet('categories', values || []);
     } else if (type === 'companies') {
@@ -234,6 +240,10 @@ async function createIssue(req, res) {
     const tab = parsed.name;
     const id = await model.nextIssueId(parsed.company, tab);
     const b = req.body || {};
+    if (!Object.prototype.hasOwnProperty.call(b, 'progress')) {
+      const statusProgress = await model.metaGet('statusProgress', model.DEFAULT.options.statusProgress);
+      b.progress = model.statusDefaultProgress(b.status, statusProgress);
+    }
     const cols = ['tab', 'id'];
     const vals = [tab, id];
     for (const [apiKey, col] of Object.entries(model.FIELD_MAP)) {
@@ -267,6 +277,9 @@ async function updateIssue(req, res) {
 
     const before = cur.rows[0];
     if (isIssueApprovalLocked(before)) return approvalLockedResponse(res);
+    const statusProgress = ('status' in b && !('progress' in b))
+      ? await model.metaGet('statusProgress', model.DEFAULT.options.statusProgress)
+      : null;
     const sets = [];
     const vals = [];
     for (const [apiKey, col] of Object.entries(model.FIELD_MAP)) {
@@ -282,7 +295,7 @@ async function updateIssue(req, res) {
         vals.push(nextStatus);
         sets.push(`${col}=$${vals.length}`);
         if (!('progress' in b)) {
-          vals.push(model.normalizeProgress(before.progress, nextStatus));
+          vals.push(model.statusDefaultProgress(nextStatus, statusProgress));
           sets.push(`progress=$${vals.length}`);
         }
       } else {

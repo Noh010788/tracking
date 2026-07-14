@@ -19,6 +19,11 @@ test('issue updates are blocked after approval reject locks tracker row', () => 
   assert.match(controller, /ISSUE_APPROVAL_LOCKED/);
 });
 
+test('issue status changes apply the configured default progress', () => {
+  assert.match(controller, /metaGet\('statusProgress'/);
+  assert.match(controller, /statusDefaultProgress\(nextStatus, statusProgress\)/);
+});
+
 test('users can change their own password only after old password verification', () => {
   assert.match(routes, /router\.put\('\/auth\/change-password', controller\.changeOwnPassword\)/);
   assert.match(controller, /async function changeOwnPassword/);

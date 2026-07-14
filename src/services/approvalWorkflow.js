@@ -43,7 +43,7 @@ function normalizeIssue(input = {}) {
     }
   }
   issue.status = issue.status || 'PENDING';
-  if (issue.status === 'DONE') issue.progress = 100;
+  if (['DONE', 'COMPLETE', 'COMPLETED'].includes(issue.status.toUpperCase())) issue.progress = 100;
   return issue;
 }
 

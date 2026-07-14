@@ -28,6 +28,7 @@ const DEFAULT = {
     },
     priorities: ['Urgent', 'Normal', 'Low'],
     statuses: ['PENDING', 'IN PROGRESS', 'DONE', 'CANCELLED'],
+    statusProgress: { PENDING: 0, 'IN PROGRESS': 50, DONE: 100, CANCELLED: 0 },
     categories: ['Change Request', 'Staging Issue', 'Production Issue'],
     companies: ['LOD'],
   },
@@ -170,6 +171,7 @@ async function importDocument(d) {
     await client.query("INSERT INTO app_meta(key,value) VALUES('adminCreds',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value", [JSON.stringify(d.adminCreds || DEFAULT.adminCreds)]);
     await client.query("INSERT INTO app_meta(key,value) VALUES('priorities',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value", [JSON.stringify((d.options && d.options.priorities) || DEFAULT.options.priorities)]);
     await client.query("INSERT INTO app_meta(key,value) VALUES('statuses',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value", [JSON.stringify((d.options && d.options.statuses) || DEFAULT.options.statuses)]);
+    await client.query("INSERT INTO app_meta(key,value) VALUES('statusProgress',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value", [JSON.stringify((d.options && d.options.statusProgress) || DEFAULT.options.statusProgress)]);
     await client.query("INSERT INTO app_meta(key,value) VALUES('companies',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value", [JSON.stringify(companies)]);
 
     const tabList = d.tabs || DEFAULT.tabs;
@@ -319,6 +321,7 @@ async function initDb() {
 
   if (!(await metaGet('adminCreds', null))) await metaSet('adminCreds', DEFAULT.adminCreds);
   if (!(await metaGet('categories', null))) await metaSet('categories', DEFAULT.options.categories);
+  if (!(await metaGet('statusProgress', null))) await metaSet('statusProgress', DEFAULT.options.statusProgress);
   await pool.query("UPDATE users SET companies=$1::jsonb WHERE companies='[]'::jsonb", [JSON.stringify(companies)]);
   if (companies.length) await pool.query("UPDATE issues SET company=$1 WHERE COALESCE(company,'')=''", [defaultCompany]);
 
@@ -335,10 +338,18 @@ async function initDb() {
 }
 
 function normalizeProgress(value, status = '') {
-  if (String(status || '').toUpperCase() === 'DONE') return 100;
+  if (['DONE', 'COMPLETE', 'COMPLETED'].includes(String(status || '').toUpperCase())) return 100;
   const n = Number.parseInt(value, 10);
   if (!Number.isFinite(n)) return 0;
   return Math.max(0, Math.min(99, n));
+}
+
+function statusDefaultProgress(status, statusProgress = DEFAULT.options.statusProgress) {
+  const key = String(status || '').trim();
+  const configured = statusProgress && Object.prototype.hasOwnProperty.call(statusProgress, key)
+    ? statusProgress[key]
+    : 0;
+  return normalizeProgress(configured, key);
 }
 
 function parseTabParam(value) {
@@ -369,6 +380,7 @@ async function getAggregateData() {
 
   const priorities = await metaGet('priorities', DEFAULT.options.priorities);
   const statuses = await metaGet('statuses', DEFAULT.options.statuses);
+  const statusProgress = await metaGet('statusProgress', DEFAULT.options.statusProgress);
   const categories = await metaGet('categories', DEFAULT.options.categories);
   const companies = await metaGet('companies', DEFAULT.options.companies);
 
@@ -382,7 +394,7 @@ async function getAggregateData() {
   });
 
   const users = (await pool.query('SELECT id,name,email,role,password,tabs,companies,approval_roles FROM users ORDER BY id')).rows.map(safeUser);
-  return { tabs, tabMeta, options: { parts, priorities, statuses, categories, companies }, issues, users };
+  return { tabs, tabMeta, options: { parts, priorities, statuses, statusProgress, categories, companies }, issues, users };
 }
 
 module.exports = {
@@ -396,6 +408,7 @@ module.exports = {
   metaSet,
   nextIssueId,
   normalizeProgress,
+  statusDefaultProgress,
   parseTabParam,
   renameTabInUserPerms,
   rowToApi,

@@ -205,6 +205,10 @@ tr:hover td{background:#fafaf8}
 /* Tag editor */
 .tag-list{display:flex;flex-wrap:wrap;gap:6px;min-height:38px;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface2)}
 .tag-item{display:inline-flex;align-items:center;gap:3px;padding:3px 8px;border-radius:20px;font-size:11px;font-weight:600}
+.status-tag-item{gap:6px;padding-right:5px}
+.status-progress-setting{width:48px;height:23px;border:1px solid rgba(0,0,0,.14);border-radius:6px;background:rgba(255,255,255,.8);color:inherit;text-align:center;font-family:inherit;font-size:11px;font-weight:700;outline:none}
+.status-progress-setting:focus{border-color:var(--accent);background:var(--surface)}
+.status-percent{font-size:10px;font-weight:700}
 .tag-del{background:none;border:none;cursor:pointer;font-size:12px;opacity:.65;color:inherit;line-height:1;padding:0 1px}
 .tag-del:hover{opacity:1}
 .tag-row{display:flex;gap:6px;margin-top:8px}
@@ -425,7 +429,7 @@ tr:hover td{background:#fafaf8}
       <div class="fr"><label>Priority</label><select id="f-priority"></select></div>
     </div>
     <div class="g3">
-      <div class="fr"><label>Status</label><select id="f-status"></select></div>
+      <div class="fr"><label>Status</label><select id="f-status" onchange="applyStatusProgressToInput('f-status','f-progress')"></select></div>
       <div class="fr"><label>Progress %</label><input type="number" id="f-progress" min="0" max="99" value="0"></div>
       <div class="fr"><label>Category</label><select id="f-category"></select></div>
     </div>
@@ -491,7 +495,7 @@ tr:hover td{background:#fafaf8}
     </div>
     <div class="g3">
       <div class="fr"><label>Priority</label><select id="ap-priority"></select></div>
-      <div class="fr"><label>Status</label><select id="ap-status"></select></div>
+      <div class="fr"><label>Status</label><select id="ap-status" onchange="applyStatusProgressToInput('ap-status','ap-progress')"></select></div>
       <div class="fr"><label>Progress %</label><input type="number" id="ap-progress" min="0" max="99" value="0"></div>
     </div>
     <div class="g3">
@@ -1011,7 +1015,7 @@ function requireAuth(action,cb){
 }
 
 // ── State ─────────────────────────────────────────────────────────────────────
-let state={tabs:[],tabMeta:{},options:{parts:{},priorities:[],statuses:[],categories:[],companies:[]},issues:{},users:[]};
+let state={tabs:[],tabMeta:{},options:{parts:{},priorities:[],statuses:[],statusProgress:{},categories:[],companies:[]},issues:{},users:[]};
 let approvalRows=[];
 let approvalStatusFilters=new Set();
 let approvalPendingFiles=[];
@@ -1280,6 +1284,19 @@ function progressValue(row){
   const n=parseInt(row&&row.progress,10);
   return Number.isFinite(n)?Math.max(0,Math.min(99,n)):0;
 }
+function configuredStatusProgress(status){
+  if(isCompleteStatus(status))return 100;
+  const map=state.options.statusProgress||{};
+  const n=parseInt(map[status],10);
+  return Number.isFinite(n)?Math.max(0,Math.min(99,n)):0;
+}
+function applyStatusProgressToInput(statusId,progressId){
+  const status=document.getElementById(statusId).value;
+  const input=document.getElementById(progressId);
+  input.value=configuredStatusProgress(status);
+  input.max=isCompleteStatus(status)?100:99;
+  input.disabled=isCompleteStatus(status);
+}
 function canWriteIssue(row){
   return can('write')&&!isIssueLocked(row);
 }
@@ -1304,7 +1321,7 @@ function changeIssueStatus(id,status){
   const row=issueById(id);
   if(row){
     row.status=status;
-    row.progress=isCompleteStatus(status)?100:progressValue(row);
+    row.progress=configuredStatusProgress(status);
   }
   pf(id,'status',status);
   renderTable();
@@ -1337,7 +1354,7 @@ function openAddModal(){
   document.getElementById('f-status').innerHTML=state.options.statuses.map(s=>`<option>${s}</option>`).join('');
   document.getElementById('f-category').innerHTML='<option value=""></option>'+(state.options.categories||[]).map(c=>`<option>${c}</option>`).join('');
   ['issueEN','issueTH','issueLA','requester','devBy','fixedBy','remark'].forEach(f=>document.getElementById('f-'+f).value='');
-  document.getElementById('f-progress').value='0';
+  applyStatusProgressToInput('f-status','f-progress');
   document.getElementById('f-start').value=isoToDmy(new Date().toISOString().slice(0,10));
   document.getElementById('f-end').value='';
   document.getElementById('f-doneDate').value='';
@@ -1521,7 +1538,7 @@ function openApprovalSubmitModal(){
     fillSelect('ap-priority',state.options.priorities,false);
     fillSelect('ap-status',state.options.statuses,false);
     fillSelect('ap-category',state.options.categories||[],true);
-    document.getElementById('ap-progress').value='0';
+    applyStatusProgressToInput('ap-status','ap-progress');
     approvalPendingFiles=[];
     ['issueEN','issueTH','issueLA','devBy','fixedBy','remark'].forEach(f=>document.getElementById('ap-'+f).value='');
     document.getElementById('ap-requester').value=currentUser.name||'';
@@ -1771,7 +1788,7 @@ function closeLightboxClick(e){if(e.target===document.getElementById('lightbox')
 let ss={};
 function openSettings(){
   if(!isAdminUser()){requireAuth('admin',openSettings);return;}
-  ss=JSON.parse(JSON.stringify({parts:state.options.parts,priorities:[...state.options.priorities],statuses:[...state.options.statuses],categories:[...(state.options.categories||[])],companies:[...(state.options.companies||[])]}));
+  ss=JSON.parse(JSON.stringify({parts:state.options.parts,priorities:[...state.options.priorities],statuses:[...state.options.statuses],statusProgress:{...(state.options.statusProgress||{})},categories:[...(state.options.categories||[])],companies:[...(state.options.companies||[])]}));
   document.getElementById('settingsTabLabel').textContent=`${tabCompany(currentTab)} / ${tabLabel(currentTab)}`;
   renderTagEditors();document.getElementById('settingsModal').classList.add('open');
 }
@@ -1784,15 +1801,26 @@ function renderTags(cid,items,type){
     else if(type==='categories'){const[cb,cc]=getCat(item);bg=cb;c=cc;}
     else if(type==='companies'){bg='#E7F3FA';c='#0B5F88';}
     else{const[pb,pc]=getPC(item);bg=pb;c=pc;}
+    if(type==='statuses')return`<span class="tag-item status-tag-item" style="background:${bg};color:${c}">${item}<input class="status-progress-setting" type="number" min="0" max="${isCompleteStatus(item)?100:99}" value="${configuredSettingProgress(item)}" ${isCompleteStatus(item)?'disabled':''} onchange="setStatusProgress('${item.replace(/'/g,"\\'")}',this.value)"><span class="status-percent">%</span><button class="tag-del" onclick="removeTag('${type}',${i})">×</button></span>`;
     return`<span class="tag-item" style="background:${bg};color:${c}">${item}<button class="tag-del" onclick="removeTag('${type}',${i})">×</button></span>`;
   }).join('')||'<span style="font-size:11px;color:#aaa;padding:4px">ຍັງບໍ່ມີ...</span>';
+}
+function configuredSettingProgress(status){
+  if(isCompleteStatus(status))return 100;
+  const n=parseInt((ss.statusProgress||{})[status],10);
+  return Number.isFinite(n)?Math.max(0,Math.min(99,n)):0;
+}
+function setStatusProgress(status,value){
+  if(!ss.statusProgress)ss.statusProgress={};
+  ss.statusProgress[status]=isCompleteStatus(status)?100:Math.max(0,Math.min(99,parseInt(value,10)||0));
+  renderTags('tagsStatus',ss.statuses,'statuses');
 }
 function removeTag(type,idx){
   if(type==='parts'){const a=ss.parts[currentTab]||[];a.splice(idx,1);ss.parts[currentTab]=a;}
   else if(type==='priorities')ss.priorities.splice(idx,1);
   else if(type==='categories')ss.categories.splice(idx,1);
   else if(type==='companies')ss.companies.splice(idx,1);
-  else ss.statuses.splice(idx,1);
+  else{const removed=ss.statuses.splice(idx,1)[0];delete ss.statusProgress[removed];}
   renderTagEditors();
 }
 function addTag(type){
@@ -1803,7 +1831,7 @@ function addTag(type){
   else if(type==='priorities'){if(!ss.priorities.includes(val))ss.priorities.push(val);}
   else if(type==='categories'){if(!ss.categories.includes(val))ss.categories.push(val);}
   else if(type==='companies'){if(!ss.companies.includes(val))ss.companies.push(val);}
-  else{if(!ss.statuses.includes(val))ss.statuses.push(val);}
+  else if(!ss.statuses.includes(val)){ss.statuses.push(val);ss.statusProgress[val]=isCompleteStatus(val)?100:0;}
   el.value='';renderTagEditors();
 }
 async function addNewTab(){
@@ -1874,6 +1902,7 @@ async function saveSettings(){
   await fetch('/api/options',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'parts',tab,values:ss.parts[tab]||[]})});state.options.parts[tab]=ss.parts[tab]||[];
   await fetch('/api/options',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'priorities',values:ss.priorities})});state.options.priorities=ss.priorities;
   await fetch('/api/options',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'statuses',values:ss.statuses})});state.options.statuses=ss.statuses;
+  await fetch('/api/options',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'statusProgress',values:ss.statusProgress})});state.options.statusProgress=ss.statusProgress;
   await fetch('/api/options',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'categories',values:ss.categories})});state.options.categories=ss.categories;
   await fetch('/api/options',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'companies',values:ss.companies})});state.options.companies=ss.companies;
   closeModal('settingsModal');renderTabs();renderTable();toast('ບັນທຶກ Options ສຳເລັດ');

@@ -35,6 +35,15 @@ test('tracker UI exposes editable progress percent for incomplete tasks', () => 
   assert.match(html, /class="progress-input"/);
 });
 
+test('manage options configures default progress for each status', () => {
+  assert.match(html, /statusProgress/);
+  assert.match(html, /status-progress-setting/);
+  assert.match(html, /function setStatusProgress/);
+  assert.match(html, /function configuredStatusProgress/);
+  assert.match(html, /applyStatusProgressToInput\('f-status','f-progress'\)/);
+  assert.match(html, /row\.progress=configuredStatusProgress\(status\)/);
+});
+
 test('approval submit page supports media attachments', () => {
   assert.match(html, /id="approvalFileInput"/);
   assert.match(html, /id="approvalMediaGrid"/);
