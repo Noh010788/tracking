@@ -320,7 +320,7 @@ tr:hover td{background:#fafaf8}
       <button class="btn" onclick="toggleColMenu()">🗂 Columns</button>
       <div id="colMenu" style="display:none;position:absolute;right:0;top:110%;z-index:50;background:var(--surface);border:1px solid var(--border2);border-radius:8px;padding:8px 10px;box-shadow:0 8px 24px rgba(0,0,0,.14);min-width:175px"></div>
     </div>
-    <button class="btn btn-primary" onclick="requireAuth('create',openAddModal)">+ ເພີ່ມ Issue</button>
+    <button class="btn btn-primary" onclick="requireAuth('create',openAddModal)">+ ເພີ່ມ Task</button>
   </div>
 
   <!-- Date filter bar -->
@@ -412,7 +412,7 @@ tr:hover td{background:#fafaf8}
 <div class="modal-overlay" id="issueModal">
   <div class="modal">
     <div class="modal-header">
-      <div class="modal-title">ເພີ່ມ Issue ໃໝ່</div>
+      <div class="modal-title">ເພີ່ມ Task ໃໝ່</div>
       <button class="modal-close" onclick="closeModal('issueModal')">✕</button>
     </div>
     <div class="g3">
@@ -1310,12 +1310,12 @@ function openAddModal(){
 
 async function saveIssue(){
   const payload={company:document.getElementById('f-company').value,part:document.getElementById('f-part').value,priority:document.getElementById('f-priority').value,status:document.getElementById('f-status').value,issueEN:document.getElementById('f-issueEN').value.trim(),issueTH:document.getElementById('f-issueTH').value.trim(),issueLA:document.getElementById('f-issueLA').value.trim(),start:dmyToIso(document.getElementById('f-start').value),end:dmyToIso(document.getElementById('f-end').value),doneDate:dmyToIso(document.getElementById('f-doneDate').value),testDate:dmyToIso(document.getElementById('f-testDate').value),category:document.getElementById('f-category').value,requester:document.getElementById('f-requester').value.trim(),devBy:document.getElementById('f-devBy').value.trim(),fixedBy:document.getElementById('f-fixedBy').value.trim(),remark:document.getElementById('f-remark').value.trim()};
-  if(!payload.issueEN&&!payload.issueTH&&!payload.issueLA){alert('ກະລຸນາໃສ່ Issue ຢ່າງໜ້ອຍ 1 ພາສາ');return;}
+  if(!payload.issueEN&&!payload.issueTH&&!payload.issueLA){alert('ກະລຸນາໃສ່ Task ຢ່າງໜ້ອຍ 1 ພາສາ');return;}
   const res=await fetch(`/api/issues/${encodeURIComponent(currentTab)}${actorQ()}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   const nr=await res.json();
   if(!state.issues[currentTab])state.issues[currentTab]=[];
   state.issues[currentTab].push(nr);
-  closeModal('issueModal');renderTabs();renderTable();toast('ເພີ່ມ Issue ສຳເລັດ');
+  closeModal('issueModal');renderTabs();renderTable();toast('ເພີ່ມ Task ສຳເລັດ');
 }
 
 // ── Approval Process ──────────────────────────────────────────────────────────
