@@ -151,6 +151,7 @@ tr:hover td{background:#fafaf8}
 .modal-overlay.open{display:flex}
 .modal{background:var(--surface);border-radius:12px;width:100%;max-width:600px;padding:1.5rem;max-height:90vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.18)}
 .modal-lg{max-width:900px}
+.users-modal{width:calc(100vw - 32px);max-width:1200px}
 .modal-sm{max-width:380px}
 .modal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem}
 .modal-title{font-size:15px;font-weight:600}
@@ -197,10 +198,16 @@ tr:hover td{background:#fafaf8}
 .perm-table{width:100%;border-collapse:collapse;font-size:11px}
 .perm-table th{background:var(--surface2);padding:7px 10px;font-size:10px;font-weight:700;color:var(--text3);text-align:center;border-bottom:1px solid var(--border);text-transform:uppercase;letter-spacing:.05em}
 .perm-table th:first-child{text-align:left}
+.perm-head-toggle{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;cursor:pointer}
+.perm-head-toggle .perm-cb{margin:0}
 .perm-table td{padding:7px 10px;border-bottom:1px solid var(--border);text-align:center}
 .perm-table td:first-child{text-align:left;font-weight:500;color:var(--text2)}
 .perm-table tr:last-child td{border-bottom:none}
 .perm-cb{width:15px;height:15px;cursor:pointer;accent-color:var(--accent)}
+.tab-perm-wrap{overflow-x:auto}
+#permTable{table-layout:fixed;min-width:680px}
+#permTable th:first-child,#permTable td:first-child{width:44%}
+#permTable th:not(:first-child),#permTable td:not(:first-child){width:14%}
 
 /* Tag editor */
 .tag-list{display:flex;flex-wrap:wrap;gap:6px;min-height:38px;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface2)}
@@ -637,7 +644,7 @@ tr:hover td{background:#fafaf8}
 
 <!-- Users Modal -->
 <div class="modal-overlay" id="usersModal">
-  <div class="modal modal-lg">
+  <div class="modal modal-lg users-modal">
     <div class="modal-header">
       <div class="modal-title">👥 User Management</div>
       <button class="modal-close" onclick="closeModal('usersModal')">✕</button>
@@ -665,8 +672,8 @@ tr:hover td{background:#fafaf8}
       </div>
       <div class="fr"><label>Password (ສຳລັບ login — ໃຊ້ Email ຫຼື ຊື່ ເປັນ username)</label><input type="password" id="u-password" placeholder="ຕັ້ງລະຫັດຜ່ານ" autocomplete="new-password"><div id="u-pwHint" style="font-size:10px;color:var(--text3);margin-top:4px"></div></div>
       <div class="sec">Permissions per Tab</div>
-      <div class="perm-wrap"><table class="perm-table" id="permTable">
-        <thead><tr><th>Tab</th><th>Read</th><th>Create</th><th>Write</th><th>Delete</th></tr></thead>
+      <div class="perm-wrap tab-perm-wrap"><table class="perm-table" id="permTable">
+        <thead><tr><th>Tab</th><th><label class="perm-head-toggle" title="Select all Read permissions"><input type="checkbox" class="perm-cb" id="p_all_read" onchange="toggleAllTabPerms('read',this.checked)">Read</label></th><th><label class="perm-head-toggle" title="Select all Create permissions"><input type="checkbox" class="perm-cb" id="p_all_create" onchange="toggleAllTabPerms('create',this.checked)">Create</label></th><th><label class="perm-head-toggle" title="Select all Write permissions"><input type="checkbox" class="perm-cb" id="p_all_write" onchange="toggleAllTabPerms('write',this.checked)">Write</label></th><th><label class="perm-head-toggle" title="Select all Delete permissions"><input type="checkbox" class="perm-cb" id="p_all_delete" onchange="toggleAllTabPerms('delete',this.checked)">Delete</label></th></tr></thead>
         <tbody id="permBody"></tbody>
       </table></div>
       <div class="sec">Companies</div>
@@ -1936,8 +1943,26 @@ function renderUserTable(){
 function buildPermBody(tabPerms){
   document.getElementById('permBody').innerHTML=state.tabs.map((t,i)=>{
     const p=tabPerms&&tabPerms[t]||{read:true,create:false,write:false,delete:false};
-    return`<tr><td>${tabCompany(t)} / ${tabLabel(t)}</td><td><input type="checkbox" class="perm-cb" id="p_${i}_read" ${p.read?'checked':''}></td><td><input type="checkbox" class="perm-cb" id="p_${i}_create" ${p.create?'checked':''}></td><td><input type="checkbox" class="perm-cb" id="p_${i}_write" ${p.write?'checked':''}></td><td><input type="checkbox" class="perm-cb" id="p_${i}_delete" ${p.delete?'checked':''}></td></tr>`;
+    return`<tr><td>${tabCompany(t)} / ${tabLabel(t)}</td><td><input type="checkbox" class="perm-cb" id="p_${i}_read" onchange="syncAllTabPerms('read')" ${p.read?'checked':''}></td><td><input type="checkbox" class="perm-cb" id="p_${i}_create" onchange="syncAllTabPerms('create')" ${p.create?'checked':''}></td><td><input type="checkbox" class="perm-cb" id="p_${i}_write" onchange="syncAllTabPerms('write')" ${p.write?'checked':''}></td><td><input type="checkbox" class="perm-cb" id="p_${i}_delete" onchange="syncAllTabPerms('delete')" ${p.delete?'checked':''}></td></tr>`;
   }).join('');
+  syncAllTabPermHeaders();
+}
+
+function toggleAllTabPerms(permission,checked){
+  state.tabs.forEach((t,i)=>{const el=document.getElementById(`p_${i}_${permission}`);if(el)el.checked=checked;});
+  syncAllTabPerms(permission);
+}
+
+function syncAllTabPerms(permission){
+  const boxes=state.tabs.map((t,i)=>document.getElementById(`p_${i}_${permission}`)).filter(Boolean);
+  const header=document.getElementById(`p_all_${permission}`);if(!header)return;
+  const checked=boxes.filter(el=>el.checked).length;
+  header.checked=boxes.length>0&&checked===boxes.length;
+  header.indeterminate=checked>0&&checked<boxes.length;
+}
+
+function syncAllTabPermHeaders(){
+  ['read','create','write','delete'].forEach(syncAllTabPerms);
 }
 
 function buildCompanyPermBody(companyPerms){
@@ -1970,6 +1995,7 @@ function applyRolePreset(){
     else{set('read',true);set('create',false);set('write',false);set('delete',false);} // viewer
   });
   (state.options.companies||[]).forEach((c,i)=>{const el=document.getElementById(`cp_${i}`);if(el)el.checked=true;});
+  syncAllTabPermHeaders();
 }
 
 function showAddUser(){

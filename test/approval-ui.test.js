@@ -44,6 +44,17 @@ test('manage options configures default progress for each status', () => {
   assert.match(html, /row\.progress=configuredStatusProgress\(status\)/);
 });
 
+test('user permissions support select all per action column', () => {
+  for (const permission of ['read', 'create', 'write', 'delete']) {
+    assert.match(html, new RegExp(`id="p_all_${permission}"`));
+  }
+  assert.match(html, /function toggleAllTabPerms\(permission,checked\)/);
+  assert.match(html, /function syncAllTabPerms\(permission\)/);
+  assert.match(html, /header\.indeterminate=/);
+  assert.match(html, /class="modal modal-lg users-modal"/);
+  assert.match(html, /#permTable\{table-layout:fixed;min-width:680px\}/);
+});
+
 test('approval submit page supports media attachments', () => {
   assert.match(html, /id="approvalFileInput"/);
   assert.match(html, /id="approvalMediaGrid"/);
