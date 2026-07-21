@@ -678,7 +678,7 @@ tr:hover td{background:#fafaf8}
       </table></div>
       <div class="sec">Companies</div>
       <div class="perm-wrap"><table class="perm-table" id="companyPermTable">
-        <thead><tr><th>Company</th><th>Visible</th></tr></thead>
+        <thead><tr><th>Company</th><th><label class="perm-head-toggle" title="Select all Companies"><input type="checkbox" class="perm-cb" id="cp_all" onchange="toggleAllCompanyPerms(this.checked)">Visible</label></th></tr></thead>
         <tbody id="companyPermBody"></tbody>
       </table></div>
       <div class="sec">Approval Permissions</div>
@@ -1968,8 +1968,20 @@ function syncAllTabPermHeaders(){
 function buildCompanyPermBody(companyPerms){
   const allowed=companyPerms||[];
   document.getElementById('companyPermBody').innerHTML=(state.options.companies||[]).map((c,i)=>
-    `<tr><td>${c}</td><td><input type="checkbox" class="perm-cb" id="cp_${i}" data-company="${c.replace(/"/g,'&quot;')}" ${allowed.includes(c)?'checked':''}></td></tr>`
+    `<tr><td>${c}</td><td><input type="checkbox" class="perm-cb" id="cp_${i}" data-company="${c.replace(/"/g,'&quot;')}" onchange="syncAllCompanyPerms()" ${allowed.includes(c)?'checked':''}></td></tr>`
   ).join('')||'<tr><td colspan="2" style="color:var(--text3);font-size:11px">ຍັງບໍ່ມີ company</td></tr>';
+  syncAllCompanyPerms();
+}
+function toggleAllCompanyPerms(checked){
+  (state.options.companies||[]).forEach((c,i)=>{const el=document.getElementById(`cp_${i}`);if(el)el.checked=checked;});
+  syncAllCompanyPerms();
+}
+function syncAllCompanyPerms(){
+  const boxes=(state.options.companies||[]).map((c,i)=>document.getElementById(`cp_${i}`)).filter(Boolean);
+  const header=document.getElementById('cp_all');if(!header)return;
+  const checked=boxes.filter(el=>el.checked).length;
+  header.checked=boxes.length>0&&checked===boxes.length;
+  header.indeterminate=checked>0&&checked<boxes.length;
 }
 function setApprovalRoleForm(roles){
   roles=roles||{};
@@ -1996,6 +2008,7 @@ function applyRolePreset(){
   });
   (state.options.companies||[]).forEach((c,i)=>{const el=document.getElementById(`cp_${i}`);if(el)el.checked=true;});
   syncAllTabPermHeaders();
+  syncAllCompanyPerms();
 }
 
 function showAddUser(){

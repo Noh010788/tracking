@@ -55,6 +55,13 @@ test('user permissions support select all per action column', () => {
   assert.match(html, /#permTable\{table-layout:fixed;min-width:680px\}/);
 });
 
+test('company permissions support select all visible companies', () => {
+  assert.match(html, /id="cp_all"/);
+  assert.match(html, /function toggleAllCompanyPerms\(checked\)/);
+  assert.match(html, /function syncAllCompanyPerms\(\)/);
+  assert.match(html, /onchange="syncAllCompanyPerms\(\)"/);
+});
+
 test('approval submit page supports media attachments', () => {
   assert.match(html, /id="approvalFileInput"/);
   assert.match(html, /id="approvalMediaGrid"/);
