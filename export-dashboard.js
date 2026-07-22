@@ -18,8 +18,8 @@ const ISSUE_HEADERS = [
   'Done Date',
   'Test Date',
   'Requester',
-  'Dev By',
-  'Fixed By',
+  'Work By',
+  'Confirm By',
   'Remark',
 ];
 
@@ -262,8 +262,8 @@ function addDashboardSheet(workbook, stats) {
   });
 
   const topStart = 16 + stats.perTab.length;
-  addTopList(ws, topStart, 1, 'Top Dev By', stats.topDev, '#2F60E8');
-  addTopList(ws, topStart, 5, 'Top Fixed By', stats.topFixed, '#2F60E8');
+  addTopList(ws, topStart, 1, 'Top Work By', stats.topDev, '#2F60E8');
+  addTopList(ws, topStart, 5, 'Top Confirm By', stats.topFixed, '#2F60E8');
   ws.views = [{ state: 'frozen', ySplit: 1, showGridLines: false }];
   return ws;
 }

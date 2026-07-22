@@ -416,8 +416,8 @@ async function importIssues(req, res) {
         fmt(row['Test Date']),
         String(row.Category || '').trim(),
         String(row.Requester || '').trim(),
-        String(row['Dev By'] || '').trim(),
-        String(row['Fixed By'] || '').trim(),
+        String(row['Work By'] || row['Dev By'] || '').trim(),
+        String(row['Confirm By'] || row['Fixed By'] || '').trim(),
         String(row.Remark || '').trim(),
         '[]',
       ];

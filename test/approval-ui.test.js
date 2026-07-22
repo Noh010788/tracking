@@ -62,6 +62,15 @@ test('company permissions support select all visible companies', () => {
   assert.match(html, /onchange="syncAllCompanyPerms\(\)"/);
 });
 
+test('user-facing assignment labels use Work By and Confirm By everywhere', () => {
+  assert.match(html, />Work By</);
+  assert.match(html, />Confirm By</);
+  assert.match(html, /Top Work By/);
+  assert.match(html, /Top Confirm By/);
+  assert.doesNotMatch(html, />Dev By</);
+  assert.doesNotMatch(html, />Fixed By</);
+});
+
 test('approval submit page supports media attachments', () => {
   assert.match(html, /id="approvalFileInput"/);
   assert.match(html, /id="approvalMediaGrid"/);

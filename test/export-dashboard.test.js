@@ -125,6 +125,8 @@ test('createDashboardWorkbookBuffer creates a styled dashboard workbook', async 
   assert.equal(workbook.getWorksheet('Supply Chain').getCell('A1').value, 'No');
   assert.equal(workbook.getWorksheet('Supply Chain').getCell('B1').value, 'Company');
   assert.equal(workbook.getWorksheet('Supply Chain').getCell('G1').value, 'Progress %');
+  assert.equal(workbook.getWorksheet('Supply Chain').getCell('P1').value, 'Work By');
+  assert.equal(workbook.getWorksheet('Supply Chain').getCell('Q1').value, 'Confirm By');
   assert.equal(workbook.getWorksheet('Supply Chain').getCell('B2').value, 'LOD');
   assert.equal(workbook.getWorksheet('Supply Chain').getCell('G3').value, 40);
 });

@@ -329,8 +329,8 @@ tr:hover td{background:#fafaf8}
     <select id="fStatus" onchange="renderTable()"><option value="">ທຸກ Status</option></select>
     <select id="fPrio"   onchange="renderTable()"><option value="">ທຸກ Priority</option></select>
     <select id="fCategory" onchange="renderTable()"><option value="">ທຸກ Category</option></select>
-    <select id="fDevBy"  onchange="renderTable()"><option value="">ທຸກ Dev By</option></select>
-    <select id="fFixedBy" onchange="renderTable()"><option value="">ທຸກ Fixed By</option></select>
+    <select id="fDevBy"  onchange="renderTable()"><option value="">ທຸກ Work By</option></select>
+    <select id="fFixedBy" onchange="renderTable()"><option value="">ທຸກ Confirm By</option></select>
     <div class="colwrap" style="position:relative;display:inline-block">
       <button class="btn" onclick="toggleColMenu()">🗂 Columns</button>
       <div id="colMenu" style="display:none;position:absolute;right:0;top:110%;z-index:50;background:var(--surface);border:1px solid var(--border2);border-radius:8px;padding:8px 10px;box-shadow:0 8px 24px rgba(0,0,0,.14);min-width:175px"></div>
@@ -477,8 +477,8 @@ tr:hover td{background:#fafaf8}
     </div>
     <div class="g3">
       <div class="fr"><label>Requester</label><input type="text" id="f-requester" placeholder="ຜູ້ຮ້ອງຂໍ"></div>
-      <div class="fr"><label>Dev By</label><input type="text" id="f-devBy" placeholder="ຊື່ຜູ້ພັດທະນາ"></div>
-      <div class="fr"><label>Fixed By</label><input type="text" id="f-fixedBy" placeholder="ຊື່ຜູ້ແກ້ໄຂ"></div>
+      <div class="fr"><label>Work By</label><input type="text" id="f-devBy" placeholder="ຊື່ຜູ້ເຮັດວຽກ"></div>
+      <div class="fr"><label>Confirm By</label><input type="text" id="f-fixedBy" placeholder="ຊື່ຜູ້ຢືນຢັນ"></div>
     </div>
     <div class="fr"><label>Remark</label><input type="text" id="f-remark" placeholder="ໝາຍເຫດ..."></div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:1rem">
@@ -545,8 +545,8 @@ tr:hover td{background:#fafaf8}
     </div>
     <div class="g3">
       <div class="fr"><label>Requester</label><input type="text" id="ap-requester" placeholder="ຜູ້ຮ້ອງຂໍ" readonly></div>
-      <div class="fr"><label>Dev By</label><input type="text" id="ap-devBy" placeholder="ຊື່ຜູ້ພັດທະນາ"></div>
-      <div class="fr"><label>Fixed By</label><input type="text" id="ap-fixedBy" placeholder="ຊື່ຜູ້ແກ້ໄຂ"></div>
+      <div class="fr"><label>Work By</label><input type="text" id="ap-devBy" placeholder="ຊື່ຜູ້ເຮັດວຽກ"></div>
+      <div class="fr"><label>Confirm By</label><input type="text" id="ap-fixedBy" placeholder="ຊື່ຜູ້ຢືນຢັນ"></div>
     </div>
     <div class="fr"><label>Remark</label><input type="text" id="ap-remark" placeholder="ໝາຍເຫດ..."></div>
     <div class="fr">
@@ -715,7 +715,7 @@ tr:hover td{background:#fafaf8}
       <button class="modal-close" onclick="closeModal('importModal')">✕</button>
     </div>
     <p style="font-size:12px;color:var(--text2);margin-bottom:1rem;line-height:1.7">Tab: <strong id="importTabLabel"></strong><br>
-    Columns: <code style="font-size:11px;background:var(--surface2);padding:2px 6px;border-radius:4px">Company · Part · Priority · Status · Progress % · Issue (EN) · Issue (TH) · Issue (LA) · Start Date · End Date · Done Date · Test Date · Category · Requester · Dev By · Fixed By · Remark</code></p>
+    Columns: <code style="font-size:11px;background:var(--surface2);padding:2px 6px;border-radius:4px">Company · Part · Priority · Status · Progress % · Issue (EN) · Issue (TH) · Issue (LA) · Start Date · End Date · Done Date · Test Date · Category · Requester · Work By · Confirm By · Remark</code></p>
     <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()"
       ondrop="handleDrop(event)" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')">
       <div style="font-size:28px;margin-bottom:8px">📂</div>
@@ -1037,7 +1037,7 @@ const COL_DEFS=[
   {key:'no',label:'No'},{key:'company',label:'Company'},{key:'category',label:'Category'},{key:'part',label:'Part'},
   {key:'priority',label:'Priority'},{key:'status',label:'Status'},{key:'progress',label:'Progress %'},{key:'issue',label:'Issue'},
   {key:'start',label:'Start Date'},{key:'end',label:'End Date'},{key:'done',label:'Done Date'},
-  {key:'test',label:'Test Date'},{key:'requester',label:'Requester'},{key:'devBy',label:'Dev By'},{key:'fixedBy',label:'Fixed By'},
+  {key:'test',label:'Test Date'},{key:'requester',label:'Requester'},{key:'devBy',label:'Work By'},{key:'fixedBy',label:'Confirm By'},
   {key:'remark',label:'Remark'},{key:'media',label:'Media'}
 ];
 let colHidden={};
@@ -1134,8 +1134,8 @@ function renderTable(){
     done:'<th style="width:108px">Done Date</th>',
     test:'<th style="width:108px">Test Date</th>',
     requester:'<th style="width:80px">Requester</th>',
-    devBy:'<th style="width:72px">Dev By</th>',
-    fixedBy:'<th style="width:72px">Fixed By</th>',
+    devBy:'<th style="width:72px">Work By</th>',
+    fixedBy:'<th style="width:78px">Confirm By</th>',
     remark:'<th style="width:130px">Remark</th>',
     media:'<th style="width:72px">Media</th>'
   };
@@ -1187,8 +1187,8 @@ function renderTable(){
       done:`<td><div class="cell">${inlineDateCell(r.id,'doneDate',r.doneDate)}</div></td>`,
       test:`<td><div class="cell">${inlineDateCell(r.id,'testDate',r.testDate)}</div></td>`,
       requester:`<td><div class="cell"><div class="${edClass}" ${edAttr} data-ph="ຜູ້ຮ້ອງຂໍ" onblur="${canWrite?`pf(${r.id},'requester',this.innerText)`:''}">${r.requester||''}</div></div></td>`,
-      devBy:`<td><div class="cell"><div class="${edClass}" ${edAttr} data-ph="ຜູ້ພັດທະນາ" onblur="${canWrite?`pf(${r.id},'devBy',this.innerText)`:''}">${r.devBy||''}</div></div></td>`,
-      fixedBy:`<td><div class="cell"><div class="${edClass}" ${edAttr} data-ph="ຜູ້ແກ້ໄຂ" onblur="${canWrite?`pf(${r.id},'fixedBy',this.innerText)`:''}">${r.fixedBy||''}</div></div></td>`,
+      devBy:`<td><div class="cell"><div class="${edClass}" ${edAttr} data-ph="ຜູ້ເຮັດວຽກ" onblur="${canWrite?`pf(${r.id},'devBy',this.innerText)`:''}">${r.devBy||''}</div></div></td>`,
+      fixedBy:`<td><div class="cell"><div class="${edClass}" ${edAttr} data-ph="ຜູ້ຢືນຢັນ" onblur="${canWrite?`pf(${r.id},'fixedBy',this.innerText)`:''}">${r.fixedBy||''}</div></div></td>`,
       remark:`<td><div class="cell"><div class="${edClass}" ${edAttr} data-ph="ໝາຍເຫດ..." onblur="${canWrite?`pf(${r.id},'remark',this.innerText)`:''}">${r.remark||''}</div></div></td>`,
       media:`<td><div class="cell" style="padding:5px 8px"><div class="media-cell">${mediaThumbs}${imgs.length>3?`<span style="font-size:10px;color:var(--text2);font-weight:600;padding:0 2px">+${imgs.length-3}</span>`:''}<button class="img-add-btn" onclick="openPreview(${r.id})" title="${isIssueLocked(r)?'Read only':'Media'}">${imgs.length?'🖼':'📎'}</button></div></div></td>`
     };
@@ -1245,14 +1245,14 @@ function updateFilters(){
   fR.innerHTML='<option value="">ທຸກ Priority</option>'+state.options.priorities.map(p=>`<option${p===c3?' selected':''}>${p}</option>`).join('');
   const fC=document.getElementById('fCategory');const cc=fC.value;
   fC.innerHTML='<option value="">ທຸກ Category</option>'+(state.options.categories||[]).map(p=>`<option${p===cc?' selected':''}>${p}</option>`).join('');
-  // Dev By dropdown — unique values from current tab
+  // Work By dropdown — unique values from current tab
   const fDB=document.getElementById('fDevBy');const c5=fDB.value;
   const uniqueDB=[...new Set(companyFilteredIssues(currentTab).map(r=>r.devBy||'').filter(Boolean))].sort();
-  fDB.innerHTML='<option value="">ທຸກ Dev By</option>'+uniqueDB.map(v=>`<option${v===c5?' selected':''}>${v}</option>`).join('');
-  // Fixed By dropdown — unique values from current tab
+  fDB.innerHTML='<option value="">ທຸກ Work By</option>'+uniqueDB.map(v=>`<option${v===c5?' selected':''}>${v}</option>`).join('');
+  // Confirm By dropdown — unique values from current tab
   const fFB=document.getElementById('fFixedBy');const c4=fFB.value;
   const uniqueFB=[...new Set(companyFilteredIssues(currentTab).map(r=>r.fixedBy||'').filter(Boolean))].sort();
-  fFB.innerHTML='<option value="">ທຸກ Fixed By</option>'+uniqueFB.map(v=>`<option${v===c4?' selected':''}>${v}</option>`).join('');
+  fFB.innerHTML='<option value="">ທຸກ Confirm By</option>'+uniqueFB.map(v=>`<option${v===c4?' selected':''}>${v}</option>`).join('');
 }
 
 function getFiltered(){
@@ -2168,8 +2168,8 @@ function openDashboard(){
     </div>
 
     <div class="stats-outer" style="margin-top:12px">
-      <div class="stats-card"><div class="sc-title">👨‍💻 Top Dev By</div>${topList(devCount,'ຍັງບໍ່ມີ Dev By')}</div>
-      <div class="stats-card"><div class="sc-title">🔧 Top Fixed By</div>${topList(fixCount,'ຍັງບໍ່ມີ Fixed By')}</div>
+      <div class="stats-card"><div class="sc-title">👨‍💻 Top Work By</div>${topList(devCount,'ຍັງບໍ່ມີ Work By')}</div>
+      <div class="stats-card"><div class="sc-title">✓ Top Confirm By</div>${topList(fixCount,'ຍັງບໍ່ມີ Confirm By')}</div>
     </div>`;
 
   document.getElementById('dashboardModal').classList.add('open');
@@ -2196,7 +2196,7 @@ async function handleFile(file){
 }
 function downloadTemplate(e){
   e.preventDefault();
-  const ws=XLSX.utils.aoa_to_sheet([['Company','Part','Priority','Status','Progress %','Issue (EN)','Issue (TH)','Issue (LA)','Start Date','End Date','Done Date','Test Date','Category','Requester','Dev By','Fixed By','Remark']]);
+  const ws=XLSX.utils.aoa_to_sheet([['Company','Part','Priority','Status','Progress %','Issue (EN)','Issue (TH)','Issue (LA)','Start Date','End Date','Done Date','Test Date','Category','Requester','Work By','Confirm By','Remark']]);
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Issues');XLSX.writeFile(wb,'issue_template.xlsx');
 }
 

@@ -17,8 +17,8 @@ const TG_LABELS = {
   testDate: 'Test',
   category: 'Category',
   requester: 'Requester',
-  devBy: 'Dev By',
-  fixedBy: 'Fixed By',
+  devBy: 'Work By',
+  fixedBy: 'Confirm By',
   remark: 'Remark',
   images: 'Media',
 };
