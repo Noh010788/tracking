@@ -1,4 +1,4 @@
-# KöKKOK Issue Tracker — Odoo 18
+# KöKKOK Task Tracker — Odoo 18
 
 Web app ສຳລັບ track issues ຂອງ Odoo 18 implementation.
 

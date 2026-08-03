@@ -117,7 +117,7 @@ test('createDashboardWorkbookBuffer creates a styled dashboard workbook', async 
 
   const dashboard = workbook.getWorksheet('Dashboard');
   assert.ok(dashboard, 'Dashboard sheet exists');
-  assert.equal(dashboard.getCell('A1').value, 'Issue Tracker Dashboard');
+  assert.equal(dashboard.getCell('A1').value, 'Task Tracker Dashboard');
   assert.equal(dashboard.getCell('A3').value, 'Total Issues');
   assert.equal(dashboard.getCell('A4').value, 3);
   assert.equal(dashboard.getCell('A13').value, 'Tab');

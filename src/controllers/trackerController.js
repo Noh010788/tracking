@@ -744,7 +744,7 @@ async function testTelegram(req, res) {
   if (!telegram.isTelegramEnabled()) {
     return res.status(400).json({ ok: false, enabled: false, error: 'TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set' });
   }
-  await telegram.notifyTelegram('✅ <b>Issue Tracker</b> — Telegram notifications connected.');
+  await telegram.notifyTelegram('✅ <b>Task Tracker</b> — Telegram notifications connected.');
   res.json({ ok: true, enabled: true });
 }
 

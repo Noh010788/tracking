@@ -211,7 +211,7 @@ function addDashboardSheet(workbook, stats) {
   ];
 
   ws.mergeCells('A1:G1');
-  ws.getCell('A1').value = 'Issue Tracker Dashboard';
+  ws.getCell('A1').value = 'Task Tracker Dashboard';
   styleTitle(ws.getCell('A1'));
   ws.getRow(1).height = 28;
 
@@ -328,7 +328,7 @@ function addIssueSheet(workbook, tab, issues, usedNames) {
 
 async function createDashboardWorkbookBuffer(data, options = {}) {
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'Issue Tracker';
+  workbook.creator = 'Task Tracker';
   workbook.created = new Date();
   const stats = buildDashboardStats(data, options);
   addDashboardSheet(workbook, stats);

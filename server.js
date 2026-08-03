@@ -8,7 +8,7 @@ const app = createApp();
 initDb()
   .then(() => {
     app.listen(PORT, () => {
-      console.log(`Centralize Retail Issue Tracker (Postgres) -> http://localhost:${PORT}  [Telegram: ${telegram.isTelegramEnabled() ? 'ON' : 'off'}]`);
+      console.log(`Centralize Retail Task Tracker (Postgres) -> http://localhost:${PORT}  [Telegram: ${telegram.isTelegramEnabled() ? 'ON' : 'off'}]`);
     });
   })
   .catch((e) => {

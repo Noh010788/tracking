@@ -1,4 +1,4 @@
-# KöKKOK Issue Tracker — Odoo 18
+# KöKKOK Task Tracker — Odoo 18
 FROM node:20-alpine
 
 # ໂຟນເດີໃນ container

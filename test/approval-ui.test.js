@@ -148,14 +148,14 @@ test('approval summary cards support multi status filtering', () => {
   assert.match(html, /approval-stat \$\{approvalStatusFilters\.has\(status\)\?'active':''\}/);
 });
 
-test('topbar logo only shows Issue Tracker and returns to tracker page', () => {
-  assert.match(html, /<div class="logo" onclick="openTrackerPage\(\)"[^>]*>Issue Tracker<\/div>/);
+test('topbar logo only shows Task Tracker and returns to tracker page', () => {
+  assert.match(html, /<div class="logo" onclick="openTrackerPage\(\)"[^>]*>Task Tracker<\/div>/);
   assert.doesNotMatch(html, /<div class="logo"[^>]*>CENTRALIZE/);
 });
 
-test('approval menu is text next to Issue Tracker and renamed Submit Issue', () => {
+test('approval menu is text next to Task Tracker and renamed Submit Issue', () => {
   assert.match(html, /<div class="topbar-left">/);
-  assert.match(html, /<div class="logo" onclick="openTrackerPage\(\)"[^>]*>Issue Tracker<\/div>\s*<div class="logo topbar-link" onclick="openApprovalPage\(\)"[^>]*>Submit Issue<\/div>/);
+  assert.match(html, /<div class="logo" onclick="openTrackerPage\(\)"[^>]*>Task Tracker<\/div>\s*<div class="logo topbar-link" onclick="openApprovalPage\(\)"[^>]*>Submit Issue<\/div>/);
   assert.doesNotMatch(html, /<button class="tbtn" onclick="openApprovalPage\(\)">✓ Approval<\/button>/);
 });
 
@@ -177,7 +177,7 @@ test('approval page keeps labels in English and only issue column follows langua
 
 test('approval page does not show a back to tracker button', () => {
   assert.doesNotMatch(html, /id="approvalBackBtn"/);
-  assert.doesNotMatch(html, /<button class="btn"[^>]*>↩ Issue Tracker<\/button>/);
+  assert.doesNotMatch(html, /<button class="btn"[^>]*>↩ Task Tracker<\/button>/);
 });
 
 test('approval table headers stay in English for every selected language', () => {
