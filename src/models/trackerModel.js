@@ -88,7 +88,7 @@ function rowToApi(r) {
 
 function safeUser(u) {
   const { password, ...rest } = u;
-  return { ...rest, companies: u.companies || [], approvalRoles: u.approval_roles || u.approvalRoles || {}, hasPassword: !!password };
+  return { ...rest, username: u.username || u.name || '', companies: u.companies || [], approvalRoles: u.approval_roles || u.approvalRoles || {}, hasPassword: !!password };
 }
 
 const SCHEMA = `
@@ -105,6 +105,7 @@ CREATE TABLE IF NOT EXISTS tabs (
 );
 CREATE TABLE IF NOT EXISTS users (
   id SERIAL PRIMARY KEY,
+  username TEXT,
   name TEXT NOT NULL,
   email TEXT,
   role TEXT DEFAULT 'viewer',
@@ -281,6 +282,9 @@ async function initDb() {
   `);
   await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS companies JSONB NOT NULL DEFAULT '[]'");
   await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS approval_roles JSONB NOT NULL DEFAULT '{}'");
+  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT");
+  await pool.query("UPDATE users SET username=name WHERE COALESCE(username,'')=''");
+  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique ON users (lower(username)) WHERE username IS NOT NULL AND username <> \'\'');
   await pool.query("ALTER TABLE approval_requests ADD COLUMN IF NOT EXISTS crc_by TEXT DEFAULT ''");
   await pool.query("ALTER TABLE approval_requests ADD COLUMN IF NOT EXISTS approves_by TEXT DEFAULT ''");
   await pool.query("ALTER TABLE approval_requests ADD COLUMN IF NOT EXISTS reject_reason TEXT DEFAULT ''");

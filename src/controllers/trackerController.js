@@ -23,6 +23,7 @@ const {
   canViewApprovalRecord,
 } = require('../services/approvalWorkflow');
 const telegram = require('../services/telegramService');
+const sqlServerSync = require('../services/sqlServerSync');
 
 function setLoginSession(res, user) {
   const token = createSessionToken(user, SESSION_SECRET, SESSION_TTL_SECONDS);
@@ -40,7 +41,7 @@ async function sessionUserFromRequest(req) {
   if (payload.full) return { ok: true, role: 'admin', name: payload.name || 'admin', tabs: null, full: true };
   if (!payload.id) return null;
 
-  const r = await model.pool.query('SELECT id,name,email,role,password,tabs,companies,approval_roles FROM users WHERE id=$1', [payload.id]);
+  const r = await model.pool.query('SELECT id,username,name,email,role,password,tabs,companies,approval_roles FROM users WHERE id=$1', [payload.id]);
   if (!r.rows.length) return null;
   const u = model.safeUser(r.rows[0]);
   return { ok: true, id: u.id, role: u.role || 'viewer', name: u.name, tabs: u.tabs || {}, companies: u.companies || [], approvalRoles: u.approvalRoles || {} };
@@ -593,7 +594,7 @@ async function login(req, res) {
     }
 
     const r = await model.pool.query(
-      `SELECT * FROM users WHERE password<>'' AND password=$1 AND (lower(email)=$2 OR lower(name)=$2) LIMIT 1`,
+      `SELECT * FROM users WHERE password<>'' AND password=$1 AND (lower(username)=$2 OR lower(email)=$2 OR lower(name)=$2) LIMIT 1`,
       [String(password), uid],
     );
     if (r.rows.length) {
@@ -654,7 +655,7 @@ async function changeOwnPassword(req, res) {
     }
 
     const r = await model.pool.query(
-      'SELECT id,password FROM users WHERE password<>$1 AND (lower(email)=$2 OR lower(name)=$2) LIMIT 1',
+      'SELECT id,password FROM users WHERE password<>$1 AND (lower(username)=$2 OR lower(email)=$2 OR lower(name)=$2) LIMIT 1',
       ['', uid],
     );
     if (!r.rows.length || String(r.rows[0].password || '') !== oldPass) {
@@ -678,7 +679,7 @@ async function getCredentials(req, res) {
 
 async function listUsers(req, res) {
   try {
-    const r = await model.pool.query('SELECT id,name,email,role,password,tabs,companies,approval_roles FROM users ORDER BY id');
+    const r = await model.pool.query('SELECT id,username,name,email,role,password,tabs,companies,approval_roles FROM users ORDER BY id');
     res.json(r.rows.map(model.safeUser));
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -687,7 +688,7 @@ async function listUsers(req, res) {
 
 async function createUser(req, res) {
   try {
-    const { name, email, role, tabs, password, companies, approvalRoles } = req.body;
+    const { username, name, email, role, tabs, password, companies, approvalRoles } = req.body;
     if (!name || !email) return res.status(400).json({ error: 'name and email required' });
     const isAdmin = role === 'admin';
     const tabPerms = tabs || {};
@@ -695,8 +696,8 @@ async function createUser(req, res) {
       if (!tabPerms[t]) tabPerms[t] = { read: true, create: isAdmin, write: isAdmin, delete: isAdmin };
     });
     const r = await model.pool.query(
-      'INSERT INTO users(name,email,role,password,tabs,companies,approval_roles) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,name,email,role,password,tabs,companies,approval_roles',
-      [name, email, role || 'viewer', password || '', JSON.stringify(tabPerms), JSON.stringify(companies || []), JSON.stringify(approvalRoles || {})],
+      'INSERT INTO users(username,name,email,role,password,tabs,companies,approval_roles) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,username,name,email,role,password,tabs,companies,approval_roles',
+      [username || name, name, email, role || 'viewer', password || '', JSON.stringify(tabPerms), JSON.stringify(companies || []), JSON.stringify(approvalRoles || {})],
     );
     res.json(model.safeUser(r.rows[0]));
   } catch (e) {
@@ -707,12 +708,13 @@ async function createUser(req, res) {
 async function updateUser(req, res) {
   try {
     const id = parseInt(req.params.id, 10);
-    const cur = await model.pool.query('SELECT id,name,email,role,password,tabs,companies,approval_roles FROM users WHERE id=$1', [id]);
+    const cur = await model.pool.query('SELECT id,username,name,email,role,password,tabs,companies,approval_roles FROM users WHERE id=$1', [id]);
     if (!cur.rows.length) return res.status(404).json({ error: 'Not found' });
 
     const b = req.body || {};
     const sets = [];
     const vals = [];
+    if ('username' in b) { vals.push(b.username); sets.push(`username=$${vals.length}`); }
     if ('name' in b) { vals.push(b.name); sets.push(`name=$${vals.length}`); }
     if ('email' in b) { vals.push(b.email); sets.push(`email=$${vals.length}`); }
     if ('role' in b) { vals.push(b.role); sets.push(`role=$${vals.length}`); }
@@ -724,10 +726,56 @@ async function updateUser(req, res) {
       vals.push(id);
       await model.pool.query(`UPDATE users SET ${sets.join(',')} WHERE id=$${vals.length}`, vals);
     }
-    const r = await model.pool.query('SELECT id,name,email,role,password,tabs,companies,approval_roles FROM users WHERE id=$1', [id]);
+    const r = await model.pool.query('SELECT id,username,name,email,role,password,tabs,companies,approval_roles FROM users WHERE id=$1', [id]);
     res.json(model.safeUser(r.rows[0]));
   } catch (e) {
     res.status(500).json({ error: e.message });
+  }
+}
+
+async function syncUsers(req, res) {
+  try {
+    const actor = await currentSessionUser(req);
+    if (!actor || !actor.full) return res.status(403).json({ error: 'ADMIN_REQUIRED' });
+    const body = req.body || {};
+    const filters = body.filters || {};
+    const employees = await sqlServerSync.fetchEmployees({
+      company: filters.company,
+      department: filters.department,
+      position: filters.position,
+      status: filters.status,
+      empNo: filters.empNo,
+      empNm: filters.empNm,
+    });
+    const selected = new Set((body.usernames || []).map((value) => String(value).trim()).filter(Boolean));
+    const rows = selected.size ? employees.filter((row) => selected.has(row.username)) : employees;
+    const role = body.role || 'viewer';
+    const companies = Array.isArray(body.companies) ? body.companies : [];
+    const approvalRoles = body.approvalRoles || {};
+    const tabs = body.tabs || {};
+    const synced = [];
+    for (const employee of rows) {
+      const email = employee.email || `${employee.username}@local.invalid`;
+      const password = employee.username;
+      const existing = await model.pool.query('SELECT id FROM users WHERE lower(username)=lower($1) OR lower(name)=lower($1) LIMIT 1', [employee.username]);
+      let result;
+      if (existing.rows.length) {
+        result = await model.pool.query(
+          'UPDATE users SET username=$1,name=$2,email=COALESCE(NULLIF(email,\'\'),$3),role=$4,password=$5,tabs=$6::jsonb,companies=$7::jsonb,approval_roles=$8::jsonb WHERE id=$9 RETURNING id,username,name,email,role,password,tabs,companies,approval_roles',
+          [employee.username, employee.name, email, role, password, JSON.stringify(tabs), JSON.stringify(companies), JSON.stringify(approvalRoles), existing.rows[0].id],
+        );
+      } else {
+        result = await model.pool.query(
+          'INSERT INTO users(username,name,email,role,password,tabs,companies,approval_roles) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8::jsonb) RETURNING id,username,name,email,role,password,tabs,companies,approval_roles',
+          [employee.username, employee.name, email, role, password, JSON.stringify(tabs), JSON.stringify(companies), JSON.stringify(approvalRoles)],
+        );
+      }
+      synced.push({ ...model.safeUser(result.rows[0]), employee });
+    }
+    res.json({ ok: true, total: employees.length, synced: synced.length, users: synced });
+  } catch (e) {
+    const status = e.code === 'SQL_SYNC_NOT_CONFIGURED' ? 503 : 500;
+    res.status(status).json({ ok: false, error: e.code || 'SQL_SYNC_FAILED', message: e.message });
   }
 }
 
@@ -737,6 +785,41 @@ async function deleteUser(req, res) {
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: e.message });
+  }
+}
+
+async function previewSyncUsers(req, res) {
+  try {
+    const actor = await currentSessionUser(req);
+    if (!actor || !actor.full) return res.status(403).json({ error: 'ADMIN_REQUIRED' });
+    const employees = await sqlServerSync.fetchEmployees({
+      company: req.query.company,
+      department: req.query.department,
+      position: req.query.position,
+      status: req.query.status,
+      empNo: req.query.emp_no,
+      empNm: req.query.emp_nm,
+    });
+    const existing = employees.length
+      ? await model.pool.query('SELECT username FROM users WHERE lower(username)=ANY($1::text[])', [employees.map((row) => row.username.toLowerCase())])
+      : { rows: [] };
+    const existingUsernames = new Set(existing.rows.map((row) => String(row.username || '').toLowerCase()));
+    const available = employees.filter((row) => !existingUsernames.has(row.username.toLowerCase()));
+    res.json({ ok: true, total: available.length, users: available });
+  } catch (e) {
+    const status = e.code === 'SQL_SYNC_NOT_CONFIGURED' ? 503 : 500;
+    res.status(status).json({ ok: false, error: e.code || 'SQL_SYNC_FAILED', message: e.message });
+  }
+}
+
+async function syncFilterOptions(req, res) {
+  try {
+    const actor = await currentSessionUser(req);
+    if (!actor || !actor.full) return res.status(403).json({ error: 'ADMIN_REQUIRED' });
+    res.json({ ok: true, ...(await sqlServerSync.fetchFilterOptions()) });
+  } catch (e) {
+    const status = e.code === 'SQL_SYNC_NOT_CONFIGURED' ? 503 : 500;
+    res.status(status).json({ ok: false, error: e.code || 'SQL_SYNC_FAILED', message: e.message });
   }
 }
 
@@ -763,6 +846,9 @@ module.exports = {
   deleteIssueImage,
   deleteTab,
   deleteUser,
+  syncUsers,
+  previewSyncUsers,
+  syncFilterOptions,
   exportDashboard,
   getCredentials,
   getData,

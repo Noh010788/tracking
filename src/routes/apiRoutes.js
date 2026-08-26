@@ -44,6 +44,9 @@ router.get('/users', controller.listUsers);
 router.post('/users', controller.createUser);
 router.put('/users/:id', controller.updateUser);
 router.delete('/users/:id', controller.deleteUser);
+router.post('/users/sync', controller.syncUsers);
+router.get('/users/sync/preview', controller.previewSyncUsers);
+router.get('/users/sync/filter-options', controller.syncFilterOptions);
 
 router.get('/telegram/test', controller.testTelegram);
 

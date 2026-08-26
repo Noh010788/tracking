@@ -152,6 +152,10 @@ tr:hover td{background:#fafaf8}
 .modal{background:var(--surface);border-radius:12px;width:100%;max-width:600px;padding:1.5rem;max-height:90vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.18)}
 .modal-lg{max-width:900px}
 .users-modal{width:calc(100vw - 32px);max-width:1200px}
+.user-search-wrap{display:flex;justify-content:center;margin:-.35rem 0 1rem}
+.user-search{width:min(100%,620px);height:38px;padding:0 14px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+.user-search:focus{outline:2px solid rgba(37,99,235,.18);border-color:var(--accent)}
+@media(max-width:640px){.user-search-wrap{margin-top:-.25rem}.user-search{width:100%}}
 .modal-sm{max-width:380px}
 .modal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem}
 .modal-title{font-size:15px;font-weight:600}
@@ -260,6 +264,9 @@ tr:hover td{background:#fafaf8}
 .approval-muted{font-size:11px;color:var(--text3)}
 .approval-role-row{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 12px}
 .approval-role-row label{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text2);cursor:pointer}
+.sync-filter-menu label{display:flex!important;align-items:flex-start;gap:7px;padding:5px 6px!important;margin:0!important;font-size:12px!important;font-weight:500!important;color:var(--text2)!important;text-transform:none!important;letter-spacing:normal!important;line-height:1.25;text-align:left;cursor:pointer}
+.sync-filter-menu label:hover{background:var(--surface2);border-radius:4px}
+.sync-filter-menu input[type=checkbox]{width:15px!important;height:15px!important;min-width:15px;flex:0 0 15px;margin:0!important;accent-color:var(--accent);cursor:pointer}
 @media(max-width:860px){.stats-outer{grid-template-columns:1fr}.g2,.g3{grid-template-columns:1fr}}
 </style>
 </head>
@@ -649,26 +656,29 @@ tr:hover td{background:#fafaf8}
       <div class="modal-title">👥 User Management</div>
       <button class="modal-close" onclick="closeModal('usersModal')">✕</button>
     </div>
+    <div class="user-search-wrap"><input class="user-search" type="search" id="user-search" placeholder="Search User, Name, Email, Role, Companies" oninput="renderUserTable()"></div>
     <div style="overflow-x:auto;border:1px solid var(--border);border-radius:8px;margin-bottom:1rem">
       <table class="user-table" id="userTable"></table>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <button class="btn btn-primary btn-sm" onclick="showAddUser()">+ ເພີ່ມ User</button>
+      <button class="btn btn-sm" onclick="openSyncUsers()">↻ Synchronize User</button>
       <button class="btn btn-sm" onclick="showChangePassword()">🔑 ປ່ຽນ Admin Password</button>
     </div>
     <!-- User form -->
     <div id="userForm" style="display:none;margin-top:1rem;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:1rem">
       <div style="font-size:12px;font-weight:600;margin-bottom:12px;color:var(--text2)" id="userFormTitle">ເພີ່ມ User ໃໝ່</div>
       <div class="g3">
-        <div class="fr"><label>ຊື່</label><input type="text" id="u-name" placeholder="Full Name"></div>
+        <div class="fr"><label>User</label><input type="text" id="u-username" placeholder="username / emp_no"></div>
+        <div class="fr"><label>Name</label><input type="text" id="u-name" placeholder="Full Name"></div>
         <div class="fr"><label>Email</label><input type="email" id="u-email" placeholder="user@example.com"></div>
-        <div class="fr"><label>Role</label>
+      </div>
+      <div class="fr"><label>Role</label>
           <select id="u-role" onchange="applyRolePreset()">
             <option value="viewer">Viewer</option>
             <option value="editor">Editor</option>
             <option value="admin">Admin</option>
           </select>
-        </div>
       </div>
       <div class="fr"><label>Password (ສຳລັບ login — ໃຊ້ Email ຫຼື ຊື່ ເປັນ username)</label><input type="password" id="u-password" placeholder="ຕັ້ງລະຫັດຜ່ານ" autocomplete="new-password"><div id="u-pwHint" style="font-size:10px;color:var(--text3);margin-top:4px"></div></div>
       <div class="sec">Permissions per Tab</div>
@@ -704,6 +714,40 @@ tr:hover td{background:#fafaf8}
         <button class="btn btn-primary btn-sm" onclick="savePassword()">ບັນທຶກ</button>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- SQL Server user synchronization -->
+<div class="modal-overlay" id="syncUsersModal">
+  <div class="modal modal-lg users-modal">
+    <div class="modal-header">
+      <div class="modal-title">↻ Synchronize Users</div>
+      <button class="modal-close" onclick="closeModal('syncUsersModal')">✕</button>
+    </div>
+    <div style="font-size:11px;color:var(--text2);margin-bottom:12px">ດຶງຂໍ້ມູນຈາກ ERP. Username ແລະ password ຂອງ user ໃໝ່ຈະເປັນ emp_no.</div>
+    <div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-bottom:8px">
+      <div class="fr"><label>Company</label><div style="position:relative"><button type="button" class="btn btn-ghost" id="sync-company-toggle" style="width:100%;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" onclick="toggleSyncFilterMenu('company')">All Companies ▾</button><div class="sync-filter-menu" id="sync-company-menu" style="display:none;position:absolute;z-index:20;top:100%;left:0;right:0;max-height:220px;overflow:auto;background:var(--surface);border:1px solid var(--border2);border-radius:7px;padding:8px;box-shadow:0 8px 20px rgba(0,0,0,.12)"></div></div></div>
+      <div class="fr"><label>Department</label><div style="position:relative"><button type="button" class="btn btn-ghost" id="sync-department-toggle" style="width:100%;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" onclick="toggleSyncFilterMenu('department')">All Departments ▾</button><div class="sync-filter-menu" id="sync-department-menu" style="display:none;position:absolute;z-index:20;top:100%;left:0;right:0;max-height:220px;overflow:auto;background:var(--surface);border:1px solid var(--border2);border-radius:7px;padding:8px;box-shadow:0 8px 20px rgba(0,0,0,.12)"></div></div></div>
+      <div class="fr"><label>Position</label><div style="position:relative"><button type="button" class="btn btn-ghost" id="sync-position-toggle" style="width:100%;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" onclick="toggleSyncFilterMenu('position')">All Positions ▾</button><div class="sync-filter-menu" id="sync-position-menu" style="display:none;position:absolute;z-index:20;top:100%;left:0;right:0;max-height:220px;overflow:auto;background:var(--surface);border:1px solid var(--border2);border-radius:7px;padding:8px;box-shadow:0 8px 20px rgba(0,0,0,.12)"></div></div></div>
+      <div class="fr"><label>Status</label><div style="position:relative"><button type="button" class="btn btn-ghost" id="sync-status-toggle" style="width:100%;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" onclick="toggleSyncFilterMenu('status')">All Statuses ▾</button><div class="sync-filter-menu" id="sync-status-menu" style="display:none;position:absolute;z-index:20;top:100%;left:0;right:0;max-height:220px;overflow:auto;background:var(--surface);border:1px solid var(--border2);border-radius:7px;padding:8px;box-shadow:0 8px 20px rgba(0,0,0,.12)"></div></div></div>
+      <div class="fr"><label>emp_no</label><input id="sync-filter-emp-no" placeholder="emp_no"></div>
+      <div class="fr"><label>emp_nm</label><input id="sync-filter-emp-nm" placeholder="emp_nm"></div>
+    </div>
+    <div class="g3">
+      <div class="fr"><label>Role</label><select id="sync-role" onchange="applySyncRolePreset()"><option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Admin</option></select></div>
+      <div class="fr"><label>Users found</label><input id="sync-count" value="0" readonly></div>
+      <div class="fr" style="display:flex;align-items:end"><button class="btn btn-primary" onclick="loadSyncUsers()">Load from ERP</button></div>
+    </div>
+    <div id="syncError" class="login-error"></div>
+    <div class="sec">Companies</div>
+    <div id="syncCompanyBody" class="approval-role-row"></div>
+    <div class="sec">Approval Permissions</div>
+    <div class="approval-role-row"><label><input type="checkbox" id="sync_ar_submitter"> Submitter</label><label><input type="checkbox" id="sync_ar_crc"> CRC</label><label><input type="checkbox" id="sync_ar_approver"> Approver</label></div>
+    <div class="sec">Tab Permissions</div>
+    <div class="perm-wrap tab-perm-wrap"><table class="perm-table"><thead><tr><th>Tab</th><th><label class="perm-head-toggle" title="Select all Read permissions"><input type="checkbox" class="perm-cb" id="sync_all_read" onchange="toggleAllSyncPerms('read',this.checked)">Read</label></th><th><label class="perm-head-toggle" title="Select all Create permissions"><input type="checkbox" class="perm-cb" id="sync_all_create" onchange="toggleAllSyncPerms('create',this.checked)">Create</label></th><th><label class="perm-head-toggle" title="Select all Write permissions"><input type="checkbox" class="perm-cb" id="sync_all_write" onchange="toggleAllSyncPerms('write',this.checked)">Write</label></th><th><label class="perm-head-toggle" title="Select all Delete permissions"><input type="checkbox" class="perm-cb" id="sync_all_delete" onchange="toggleAllSyncPerms('delete',this.checked)">Delete</label></th></tr></thead><tbody id="syncPermBody"></tbody></table></div>
+    <div class="sec">Employees</div>
+    <div style="max-height:280px;overflow:auto;border:1px solid var(--border);border-radius:8px"><table class="user-table"><thead><tr><th><input type="checkbox" id="sync_all_users" onchange="toggleAllSyncUsers(this.checked)"></th><th>Company</th><th>Department</th><th>Position</th><th>emp_no</th><th>Name</th><th>Email</th><th>Status</th></tr></thead><tbody id="syncUserBody"><tr><td colspan="8" style="color:var(--text3)">ກົດ Load from ERP</td></tr></tbody></table></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn btn-ghost" onclick="closeModal('syncUsersModal')">ຍົກເລີກ</button><button class="btn btn-primary" onclick="runSyncUsers()">✓ Synchronize Selected</button></div>
   </div>
 </div>
 
@@ -1916,9 +1960,119 @@ async function saveSettings(){
 }
 
 // ── User Management ───────────────────────────────────────────────────────────
+let syncEmployees=[];
+let syncFilterOptions={companies:[],departments:[],departmentsByCompany:{},positions:[],statuses:[]};
+function renderSyncFilterMenu(kind, values){
+  const menu=document.getElementById(`sync-${kind}-menu`);if(!menu)return;
+  menu.innerHTML=`<label style="display:flex;gap:6px;padding:4px;font-size:12px;font-weight:600;border-bottom:1px solid var(--border)"><input type="checkbox" class="sync-filter-all" data-kind="${kind}" checked onchange="toggleSyncFilterAll('${kind}',this.checked)"> All</label>`+(values||[]).map((value,i)=>`<label style="display:flex;gap:6px;padding:4px;font-size:12px"><input type="checkbox" class="sync-filter-value" data-kind="${kind}" data-index="${i}" value="${esc(value)}" onchange="syncFilterSelectionChanged('${kind}')"> ${esc(value)}</label>`).join('')||'<div style="font-size:11px;color:var(--text3);padding:4px">No values</div>';
+}
+function toggleSyncFilterMenu(kind){const menu=document.getElementById(`sync-${kind}-menu`);if(menu)menu.style.display=menu.style.display==='none'?'block':'none';}
+function toggleSyncFilterAll(kind, checked){document.querySelectorAll(`.sync-filter-value[data-kind="${kind}"]`).forEach(el=>{el.checked=!checked;});syncFilterSelectionChanged(kind);}
+function syncFilterSelectionChanged(kind){
+  const values=[...document.querySelectorAll(`.sync-filter-value[data-kind="${kind}"]:checked`)].map(el=>el.value);
+  const all=document.querySelector(`.sync-filter-all[data-kind="${kind}"]`);if(all)all.checked=values.length===0;
+  const label=kind==='company'?'Companies':kind==='department'?'Departments':kind==='position'?'Positions':'Statuses';const text=values.length?values.join(', '):`All ${label}`;
+  const toggle=document.getElementById(`sync-${kind}-toggle`);toggle.textContent=`${text} ▾`;toggle.title=text;
+  if(kind==='company')updateSyncDepartments(values);
+}
+function updateSyncDepartments(companies){
+  const selected=companies.length?companies.flatMap(company=>syncFilterOptions.departmentsByCompany[company]||[]):syncFilterOptions.departments;
+  renderSyncFilterMenu('department',[...new Set(selected)].sort());
+  syncFilterSelectionChanged('department');
+}
+function setSyncFilterDefault(kind,value){
+  const target=String(value||'').toLowerCase();
+  const options=[...document.querySelectorAll(`.sync-filter-value[data-kind="${kind}"]`)];
+  options.forEach(el=>{el.checked=String(el.value||'').toLowerCase()===target;});
+  const selected=options.some(el=>el.checked);
+  const all=document.querySelector(`.sync-filter-all[data-kind="${kind}"]`);if(all)all.checked=!selected;
+  syncFilterSelectionChanged(kind);
+}
+async function loadSyncFilterOptions(){
+  try{const res=await fetch('/api/users/sync/filter-options');const data=await res.json();if(!res.ok)throw new Error(data.message||data.error||'Cannot load filter options');syncFilterOptions={companies:data.companies||[],departments:data.departments||[],departmentsByCompany:data.departmentsByCompany||{},positions:data.positions||[],statuses:data.statuses||[]};renderSyncFilterMenu('company',syncFilterOptions.companies);updateSyncDepartments(syncSelectedFilterValues('company'));renderSyncFilterMenu('position',syncFilterOptions.positions);renderSyncFilterMenu('status',syncFilterOptions.statuses);setSyncFilterDefault('status','Working');}
+  catch(e){document.getElementById('syncError').textContent=e.message;}
+}
+function syncSelectedFilterValues(kind){return [...document.querySelectorAll(`.sync-filter-value[data-kind="${kind}"]:checked`)].map(el=>el.value);}
+function syncCompanyForm(){
+  const companies=state.options.companies||[];
+  document.getElementById('syncCompanyBody').innerHTML=companies.length?`<label><input type="checkbox" id="sync_all_companies" checked onchange="toggleAllSyncCompanies(this.checked)"> All</label>`+companies.map((c,i)=>`<label><input type="checkbox" class="sync-company" data-index="${i}" checked onchange="syncPermForm()"> ${esc(c)}</label>`).join(''):'<span style="color:var(--text3)">ຍັງບໍ່ມີ company</span>';
+}
+function toggleAllSyncCompanies(checked){document.querySelectorAll('.sync-company').forEach(el=>{el.checked=checked;});syncPermForm();}
+function syncPermForm(){
+  const role=document.getElementById('sync-role').value;
+  const defaults=role==='admin'?{read:true,create:true,write:true,delete:true}:role==='editor'?{read:true,create:true,write:true,delete:false}:{read:true,create:false,write:false,delete:false};
+  document.getElementById('syncPermBody').innerHTML=(state.tabs||[]).map((t,i)=>`<tr data-tab-company="${esc(tabCompany(t))}"><td>${esc(t)}</td>${['read','create','write','delete'].map(k=>`<td><input type="checkbox" class="sync-perm" data-tab-index="${i}" data-perm="${k}" onchange="syncAllSyncPermHeaders()" ${defaults[k]?'checked':''}></td>`).join('')}</tr>`).join('');
+  syncPermCompanyVisibility();
+  const companyBoxes=[...document.querySelectorAll('.sync-company')];const allCompanies=document.getElementById('sync_all_companies');if(allCompanies)allCompanies.checked=companyBoxes.length>0&&companyBoxes.every(el=>el.checked);
+  syncAllSyncPermHeaders();
+}
+function syncPermCompanyVisibility(){
+  const selected=new Set((state.options.companies||[]).filter((c,i)=>document.querySelector(`.sync-company[data-index="${i}"]`)?.checked));
+  document.querySelectorAll('#syncPermBody tr[data-tab-company]').forEach(row=>{row.style.display=selected.has(row.dataset.tabCompany)?'':'none';});
+}
+function toggleAllSyncPerms(permission,checked){
+  document.querySelectorAll(`#syncPermBody tr[data-tab-company]`).forEach(row=>{if(row.style.display!=='none'){const el=row.querySelector(`.sync-perm[data-perm="${permission}"]`);if(el)el.checked=checked;}});
+  syncAllSyncPermHeaders();
+}
+function syncAllSyncPermHeaders(){
+  ['read','create','write','delete'].forEach(permission=>{
+    const boxes=[...document.querySelectorAll(`#syncPermBody tr[data-tab-company]`)].filter(row=>row.style.display!=='none').map(row=>row.querySelector(`.sync-perm[data-perm="${permission}"]`)).filter(Boolean);
+    const header=document.getElementById(`sync_all_${permission}`);if(!header)return;
+    const checked=boxes.filter(el=>el.checked).length;header.checked=boxes.length>0&&checked===boxes.length;header.indeterminate=checked>0&&checked<boxes.length;
+  });
+}
+function applySyncRolePreset(){syncPermForm();}
+function openSyncUsers(){
+  if(!isAdminUser()){requireAuth('admin',openSyncUsers);return;}
+  syncEmployees=[];document.getElementById('sync-count').value='0';document.getElementById('syncError').textContent='';
+  ['sync-filter-emp-no','sync-filter-emp-nm'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  document.getElementById('syncUserBody').innerHTML='<tr><td colspan="8" style="color:var(--text3)">ກົດ Load from ERP</td></tr>';
+  document.getElementById('sync-role').value='viewer';syncCompanyForm();syncPermForm();
+  renderSyncFilterMenu('company',syncFilterOptions.companies);renderSyncFilterMenu('department',syncFilterOptions.departments);renderSyncFilterMenu('position',syncFilterOptions.positions);renderSyncFilterMenu('status',syncFilterOptions.statuses);syncFilterSelectionChanged('company');syncFilterSelectionChanged('department');syncFilterSelectionChanged('position');syncFilterSelectionChanged('status');loadSyncFilterOptions();
+  ['sync_ar_submitter','sync_ar_crc','sync_ar_approver','sync_all_users'].forEach(id=>{const el=document.getElementById(id);if(el)el.checked=false;});
+  document.getElementById('syncUsersModal').classList.add('open');
+}
+async function loadSyncUsers(){
+  const err=document.getElementById('syncError');err.textContent='';
+  try{
+    const params=new URLSearchParams();
+    syncSelectedFilterValues('company').forEach(value=>params.append('company',value));
+    syncSelectedFilterValues('department').forEach(value=>params.append('department',value));
+    syncSelectedFilterValues('position').forEach(value=>params.append('position',value));
+    syncSelectedFilterValues('status').forEach(value=>params.append('status',value));
+    [['emp_no','sync-filter-emp-no'],['emp_nm','sync-filter-emp-nm']].forEach(([key,id])=>{const value=document.getElementById(id)?.value.trim();if(value)params.set(key,value);});
+    const res=await fetch(`/api/users/sync/preview?${params.toString()}`);const data=await res.json();
+    if(!res.ok)throw new Error(data.message||data.error||'SQL Server sync failed');
+    syncEmployees=data.users||[];document.getElementById('sync-count').value=syncEmployees.length;
+    document.getElementById('syncUserBody').innerHTML=syncEmployees.map((u,i)=>`<tr><td><input type="checkbox" class="sync-user" data-index="${i}" checked></td><td>${esc(u.company)}</td><td>${esc(u.department)}</td><td>${esc(u.position)}</td><td>${esc(u.username)}</td><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.status)}</td></tr>`).join('')||'<tr><td colspan="8">ບໍ່ພົບຂໍ້ມູນ</td></tr>';
+    document.getElementById('sync_all_users').checked=syncEmployees.length>0;
+  }catch(e){err.textContent=e.message;}
+}
+function toggleAllSyncUsers(checked){document.querySelectorAll('.sync-user').forEach(el=>{el.checked=checked;});}
+function syncPermissionPayload(){
+  const tabs={};
+  (state.tabs||[]).forEach((t,i)=>{tabs[t]={};['read','create','write','delete'].forEach(k=>{tabs[t][k]=!!document.querySelector(`.sync-perm[data-tab-index="${i}"][data-perm="${k}"]`)?.checked;});});
+  return tabs;
+}
+async function runSyncUsers(){
+  if(!syncEmployees.length){
+    await loadSyncUsers();
+    if(!syncEmployees.length)return;
+  }
+  const usernames=[...document.querySelectorAll('.sync-user:checked')].map(el=>syncEmployees[Number(el.dataset.index)]?.username).filter(Boolean);
+  if(!usernames.length){toast('ກະລຸນາເລືອກ user');return;}
+  const companies=[...document.querySelectorAll('.sync-company:checked')].map(el=>state.options.companies[Number(el.dataset.index)]).filter(Boolean);
+  const approvalRoles={submitter:document.getElementById('sync_ar_submitter').checked,crc:document.getElementById('sync_ar_crc').checked,approver:document.getElementById('sync_ar_approver').checked};
+  const filters={company:syncSelectedFilterValues('company'),department:syncSelectedFilterValues('department'),position:syncSelectedFilterValues('position'),status:syncSelectedFilterValues('status'),empNo:document.getElementById('sync-filter-emp-no')?.value.trim()||'',empNm:document.getElementById('sync-filter-emp-nm')?.value.trim()||''};
+  const res=await fetch('/api/users/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({usernames,filters,role:document.getElementById('sync-role').value,companies,approvalRoles,tabs:syncPermissionPayload()})});
+  const data=await res.json();
+  if(!res.ok){document.getElementById('syncError').textContent=data.message||data.error||'Synchronize failed';return;}
+  state.users=await (await fetch('/api/users')).json();renderUserTable();closeModal('syncUsersModal');toast(`Synchronize user ສຳເລັດ ${data.synced} ຄົນ`);
+}
 async function openUsers(){
   if(!isAdminUser()){requireAuth('admin',openUsers);return;}
   const r=await fetch('/api/users');state.users=await r.json();
+  const search=document.getElementById('user-search');if(search)search.value='';
   renderUserTable();
   ['userForm','pwForm'].forEach(id=>document.getElementById(id).style.display='none');
   document.getElementById('usersModal').classList.add('open');
@@ -1928,33 +2082,35 @@ async function openUsers(){
 
 function renderUserTable(){
   const roleCls={admin:'role-admin',editor:'role-editor',viewer:'role-viewer'};
+  const query=(document.getElementById('user-search')?.value||'').trim().toLowerCase();
+  const users=state.users.filter(u=>!query||[u.username,u.name,u.email,u.role,(u.companies||[]).join(' ')].some(value=>String(value||'').toLowerCase().includes(query)));
   document.getElementById('userTable').innerHTML=`
-    <thead><tr><th>ຊື່</th><th>Email</th><th>Role</th><th>Companies</th><th>Approval</th>${state.tabs.map(t=>`<th style="text-align:center;font-size:9px">${tabCompany(t)}<br>${tabLabel(t)}</th>`).join('')}<th style="width:70px"></th></tr></thead>
-    <tbody>${state.users.map(u=>{
+    <thead><tr><th>User</th><th>Name</th><th>Email</th><th>Role</th><th>Companies</th><th>Approval</th>${state.tabs.map(t=>`<th style="text-align:center;font-size:9px">${tabCompany(t)}<br>${tabLabel(t)}</th>`).join('')}<th style="width:70px"></th></tr></thead>
+    <tbody>${users.map(u=>{
       const perms=state.tabs.map(t=>{const p=u.tabs&&u.tabs[t]||{};const icons=[p.read?'R':'·',p.create?'C':'·',p.write?'W':'·',p.delete?'D':'·'];return`<td style="text-align:center"><span style="font-size:10px;font-family:Consolas,'Courier New',monospace;color:var(--text2);letter-spacing:1px">${icons.join('')}</span></td>`;}).join('');
       const loginBadge=u.hasPassword?'<span title="login ໄດ້">🔑</span>':'<span title="ຍັງບໍ່ມີ password — login ບໍ່ໄດ້" style="opacity:.5">🚫</span>';
       const companyText=(u.companies||[]).join(', ')||'—';
       const ar=u.approvalRoles||{};
       const approvalText=[ar.submitter?'Submitter':'',ar.crc?'CRC':'',ar.approver?'Approver':''].filter(Boolean).join(', ')||'—';
-      return`<tr><td style="font-weight:500">${loginBadge} ${u.name}</td><td style="color:var(--text2);font-size:11px">${u.email}</td><td><span class="role-badge ${roleCls[u.role]||'role-viewer'}">${u.role}</span></td><td style="font-size:11px;color:var(--text2);max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${companyText}">${companyText}</td><td style="font-size:11px;color:var(--text2);max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${approvalText}">${approvalText}</td>${perms}<td style="white-space:nowrap"><button class="btn btn-ghost btn-sm" style="padding:2px 7px" onclick="editUser(${u.id})">✎</button><button class="btn btn-danger btn-sm" style="padding:2px 7px" onclick="deleteUser(${u.id})">✕</button></td></tr>`;
-    }).join('')}</tbody>`;
+      return`<tr><td style="font-weight:500">${loginBadge} ${esc(u.username||u.name)}</td><td style="font-weight:500">${esc(u.name)}</td><td style="color:var(--text2);font-size:11px">${esc(u.email)}</td><td><span class="role-badge ${roleCls[u.role]||'role-viewer'}">${u.role}</span></td><td style="font-size:11px;color:var(--text2);max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${companyText}">${companyText}</td><td style="font-size:11px;color:var(--text2);max-width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${approvalText}">${approvalText}</td>${perms}<td style="white-space:nowrap"><button class="btn btn-ghost btn-sm" style="padding:2px 7px" onclick="editUser(${u.id})">✎</button><button class="btn btn-danger btn-sm" style="padding:2px 7px" onclick="deleteUser(${u.id})">✕</button></td></tr>`;
+    }).join('')||'<tr><td colspan="99" style="color:var(--text3);text-align:center">No users found</td></tr>'}</tbody>`;
 }
 
 function buildPermBody(tabPerms){
   document.getElementById('permBody').innerHTML=state.tabs.map((t,i)=>{
     const p=tabPerms&&tabPerms[t]||{read:true,create:false,write:false,delete:false};
-    return`<tr><td>${tabCompany(t)} / ${tabLabel(t)}</td><td><input type="checkbox" class="perm-cb" id="p_${i}_read" onchange="syncAllTabPerms('read')" ${p.read?'checked':''}></td><td><input type="checkbox" class="perm-cb" id="p_${i}_create" onchange="syncAllTabPerms('create')" ${p.create?'checked':''}></td><td><input type="checkbox" class="perm-cb" id="p_${i}_write" onchange="syncAllTabPerms('write')" ${p.write?'checked':''}></td><td><input type="checkbox" class="perm-cb" id="p_${i}_delete" onchange="syncAllTabPerms('delete')" ${p.delete?'checked':''}></td></tr>`;
+    return`<tr data-tab-company="${esc(tabCompany(t))}"><td>${tabCompany(t)} / ${tabLabel(t)}</td><td><input type="checkbox" class="perm-cb" id="p_${i}_read" onchange="syncAllTabPerms('read')" ${p.read?'checked':''}></td><td><input type="checkbox" class="perm-cb" id="p_${i}_create" onchange="syncAllTabPerms('create')" ${p.create?'checked':''}></td><td><input type="checkbox" class="perm-cb" id="p_${i}_write" onchange="syncAllTabPerms('write')" ${p.write?'checked':''}></td><td><input type="checkbox" class="perm-cb" id="p_${i}_delete" onchange="syncAllTabPerms('delete')" ${p.delete?'checked':''}></td></tr>`;
   }).join('');
   syncAllTabPermHeaders();
 }
 
 function toggleAllTabPerms(permission,checked){
-  state.tabs.forEach((t,i)=>{const el=document.getElementById(`p_${i}_${permission}`);if(el)el.checked=checked;});
+  [...document.querySelectorAll(`#permBody tr[data-tab-company]`)].filter(row=>row.style.display!=='none').forEach(row=>{const el=row.querySelector(`[id$="_${permission}"]`);if(el)el.checked=checked;});
   syncAllTabPerms(permission);
 }
 
 function syncAllTabPerms(permission){
-  const boxes=state.tabs.map((t,i)=>document.getElementById(`p_${i}_${permission}`)).filter(Boolean);
+  const boxes=[...document.querySelectorAll(`#permBody tr[data-tab-company]`)].filter(row=>row.style.display!=='none').map(row=>row.querySelector(`[id$="_${permission}"]`)).filter(Boolean);
   const header=document.getElementById(`p_all_${permission}`);if(!header)return;
   const checked=boxes.filter(el=>el.checked).length;
   header.checked=boxes.length>0&&checked===boxes.length;
@@ -1982,6 +2138,14 @@ function syncAllCompanyPerms(){
   const checked=boxes.filter(el=>el.checked).length;
   header.checked=boxes.length>0&&checked===boxes.length;
   header.indeterminate=checked>0&&checked<boxes.length;
+  syncTabCompanyVisibility();
+}
+function syncTabCompanyVisibility(){
+  const boxes=(state.options.companies||[]).map((c,i)=>document.getElementById(`cp_${i}`)).filter(Boolean);
+  if(!boxes.length)return;
+  const selected=new Set(boxes.filter(el=>el.checked).map(el=>el.dataset.company));
+  document.querySelectorAll('#permBody tr[data-tab-company]').forEach(row=>{row.style.display=selected.has(row.dataset.tabCompany)?'':'none';});
+  syncAllTabPermHeaders();
 }
 function setApprovalRoleForm(roles){
   roles=roles||{};
@@ -2013,7 +2177,7 @@ function applyRolePreset(){
 
 function showAddUser(){
   editingUserId=null;document.getElementById('userFormTitle').textContent='ເພີ່ມ User ໃໝ່';
-  document.getElementById('u-name').value='';document.getElementById('u-email').value='';document.getElementById('u-role').value='viewer';
+  document.getElementById('u-username').value='';document.getElementById('u-name').value='';document.getElementById('u-email').value='';document.getElementById('u-role').value='viewer';
   document.getElementById('u-password').value='';
   document.getElementById('u-pwHint').textContent='ໃສ່ password ເພື່ອໃຫ້ user ນີ້ login ໄດ້';
   buildPermBody(null);buildCompanyPermBody(state.options.companies||[]);setApprovalRoleForm(null);applyRolePreset();document.getElementById('userForm').style.display='block';document.getElementById('pwForm').style.display='none';
@@ -2023,6 +2187,7 @@ function showAddUser(){
 function editUser(id){
   editingUserId=id;const u=state.users.find(u=>u.id===id);if(!u)return;
   document.getElementById('userFormTitle').textContent='ແກ້ໄຂ: '+u.name;
+  document.getElementById('u-username').value=u.username||u.name;
   document.getElementById('u-name').value=u.name;
   document.getElementById('u-email').value=u.email;
   document.getElementById('u-role').value=u.role||'viewer';
@@ -2052,7 +2217,8 @@ async function saveUser(){
   const role=document.getElementById('u-role').value;
   if(!name||!email){alert('ກະລຸນາໃສ່ຊື່ ແລະ Email');return;}
   const tabs=readPermForm();const companies=readCompanyPermForm();const approvalRoles=readApprovalRoleForm();const password=document.getElementById('u-password').value;
-  const payload={name,email,role,tabs,companies,approvalRoles,password};
+  const username=document.getElementById('u-username').value.trim()||name;
+  const payload={username,name,email,role,tabs,companies,approvalRoles,password};
   if(editingUserId){
     const res=await fetch(`/api/users/${editingUserId}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     const updated=await res.json();const idx=state.users.findIndex(u=>u.id===editingUserId);if(idx>=0)state.users[idx]=updated;

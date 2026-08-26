@@ -16,6 +16,7 @@ test('server is organized into MVC-style modules', () => {
     'src/models/trackerModel.js',
     'src/routes/apiRoutes.js',
     'src/services/telegramService.js',
+    'src/services/sqlServerSync.js',
   ];
 
   for (const file of expectedFiles) {
