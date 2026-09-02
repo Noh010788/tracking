@@ -27,3 +27,18 @@ test('server is organized into MVC-style modules', () => {
   assert.match(server, /require\('\.\/src\/app'\)/);
   assert.doesNotMatch(server, /app\.(get|post|put|delete)\('/);
 });
+
+test('task history is persisted and exposed through the issue history endpoint', () => {
+  const model = fs.readFileSync(path.join(root, 'src', 'models', 'trackerModel.js'), 'utf8');
+  const controller = fs.readFileSync(path.join(root, 'src', 'controllers', 'trackerController.js'), 'utf8');
+  const routes = fs.readFileSync(path.join(root, 'src', 'routes', 'apiRoutes.js'), 'utf8');
+
+  assert.match(model, /CREATE TABLE IF NOT EXISTS task_history/);
+  assert.match(model, /changed_fields JSONB/);
+  assert.match(model, /old_value JSONB/);
+  assert.match(model, /new_value JSONB/);
+  assert.match(model, /created_at TIMESTAMPTZ/);
+  assert.match(controller, /recordTaskHistory/);
+  assert.match(controller, /getTaskHistory/);
+  assert.match(routes, /router\.get\('\/issues\/:tab\/:id\/history', controller\.getTaskHistory\)/);
+});

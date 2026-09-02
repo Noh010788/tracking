@@ -148,6 +148,19 @@ CREATE TABLE IF NOT EXISTS issues (
   UNIQUE(tab, id)
 );
 CREATE INDEX IF NOT EXISTS idx_issues_tab ON issues(tab);
+CREATE TABLE IF NOT EXISTS task_history (
+  id BIGSERIAL PRIMARY KEY,
+  task_id INT NOT NULL,
+  company TEXT NOT NULL DEFAULT '',
+  tab TEXT NOT NULL DEFAULT '',
+  action TEXT NOT NULL,
+  user_name TEXT NOT NULL DEFAULT '',
+  changed_fields JSONB NOT NULL DEFAULT '[]',
+  old_value JSONB NOT NULL DEFAULT '{}',
+  new_value JSONB NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_task_history_task ON task_history(company, tab, task_id, created_at DESC);
 `;
 
 async function metaGet(key, def) {
@@ -341,6 +354,24 @@ async function initDb() {
   }
 }
 
+async function recordTaskHistory({ taskId, company = '', tab = '', action, user = '', changedFields = [], oldValue = {}, newValue = {}, client = pool }) {
+  await client.query(
+    `INSERT INTO task_history(task_id,company,tab,action,user_name,changed_fields,old_value,new_value)
+     VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8::jsonb)`,
+    [taskId, company, tab, action, user, JSON.stringify(changedFields), JSON.stringify(oldValue), JSON.stringify(newValue)],
+  );
+}
+
+async function getTaskHistory(company, tab, taskId) {
+  const r = await pool.query(
+    `SELECT id,task_id AS "taskId",company,tab,action,user_name AS "user",changed_fields AS "changedFields",
+            old_value AS "oldValue",new_value AS "newValue",created_at AS "timestamp"
+     FROM task_history WHERE company=$1 AND tab=$2 AND task_id=$3 ORDER BY created_at DESC,id DESC`,
+    [company, tab, taskId],
+  );
+  return r.rows;
+}
+
 function normalizeProgress(value, status = '') {
   if (['DONE', 'COMPLETE', 'COMPLETED'].includes(String(status || '').toUpperCase())) return 100;
   const n = Number.parseInt(value, 10);
@@ -410,6 +441,8 @@ module.exports = {
   initDb,
   metaGet,
   metaSet,
+  recordTaskHistory,
+  getTaskHistory,
   nextIssueId,
   normalizeProgress,
   statusDefaultProgress,

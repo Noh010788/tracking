@@ -15,6 +15,7 @@ router.put('/tabs/:name', controller.renameTab);
 router.delete('/tabs/:name', controller.deleteTab);
 
 router.get('/issues/:tab', controller.getIssues);
+router.get('/issues/:tab/:id/history', controller.getTaskHistory);
 router.post('/issues/:tab', controller.createIssue);
 router.put('/issues/:tab/:id', controller.updateIssue);
 router.delete('/issues/:tab/:id', controller.deleteIssue);

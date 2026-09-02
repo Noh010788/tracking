@@ -235,6 +235,35 @@ async function getIssues(req, res) {
   }
 }
 
+async function getTaskHistory(req, res) {
+  try {
+    const parsed = model.parseTabParam(decodeURIComponent(req.params.tab));
+    const taskId = parseInt(req.params.id, 10);
+    res.json(await model.getTaskHistory(parsed.company, parsed.name, taskId));
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+}
+
+async function historyActor(req) {
+  const user = await currentSessionUser(req);
+  return (user && user.name) || String(req.query.by || '').trim() || String((req.body || {}).requester || '').trim();
+}
+
+function taskHistoryDiff(before, after) {
+  const oldValue = {}, newValue = {}, changedFields = [];
+  for (const [apiKey, column] of Object.entries(model.FIELD_MAP)) {
+    const oldItem = before && column === 'images' ? (before.images || []) : (before ? before[column] : '');
+    const newItem = after && column === 'images' ? (after.images || []) : (after ? after[column] : '');
+    if (JSON.stringify(oldItem) !== JSON.stringify(newItem)) {
+      changedFields.push(apiKey);
+      oldValue[apiKey] = oldItem ?? '';
+      newValue[apiKey] = newItem ?? '';
+    }
+  }
+  return { changedFields, oldValue, newValue };
+}
+
 async function createIssue(req, res) {
   try {
     const parsed = model.parseTabParam(decodeURIComponent(req.params.tab));
@@ -259,7 +288,11 @@ async function createIssue(req, res) {
     const ph = vals.map((_, i) => `$${i + 1}`).join(',');
     const r = await model.pool.query(`INSERT INTO issues(${cols.join(',')}) VALUES(${ph}) RETURNING *`, vals);
     const row = r.rows[0];
-    const actor = (req.query.by || '').toString();
+    const actor = await historyActor(req);
+    await model.recordTaskHistory({
+      taskId: row.id, company: parsed.company, tab, action: 'CREATE', user: actor,
+      changedFields: Object.keys(model.FIELD_MAP), newValue: model.rowToApi(row),
+    });
     telegram.notifyTelegram(`🆕 <b>New Issue</b> #${row.id} · ${telegram.tgEsc(tab)}\n${telegram.tgEsc(telegram.issueTitle(row).slice(0, 160))}\n<i>Status:</i> ${telegram.tgEsc(row.status)} · <i>Priority:</i> ${telegram.tgEsc(row.priority)}${row.category ? ` · ${telegram.tgEsc(row.category)}` : ''}${row.requester ? `\n<i>Requester:</i> ${telegram.tgEsc(row.requester)}` : ''}${actor ? `\n<i>by:</i> ${telegram.tgEsc(actor)}` : ''}`);
     res.json(model.rowToApi(row));
   } catch (e) {
@@ -311,6 +344,10 @@ async function updateIssue(req, res) {
     vals.push(id);
     const r = await model.pool.query(`UPDATE issues SET ${sets.join(',')} WHERE company=$${vals.length - 2} AND tab=$${vals.length - 1} AND id=$${vals.length} RETURNING *`, vals);
     const after = r.rows[0];
+    const diff = taskHistoryDiff(before, after);
+    if (diff.changedFields.length) {
+      await model.recordTaskHistory({ taskId: id, company: parsed.company, tab, action: 'UPDATE', user: await historyActor(req), ...diff });
+    }
     const changed = [];
     for (const [apiKey, col] of Object.entries(model.FIELD_MAP)) {
       if (col === 'images') {
@@ -339,7 +376,13 @@ async function deleteIssue(req, res) {
       });
     }
     await model.pool.query('DELETE FROM issues WHERE company=$1 AND tab=$2 AND id=$3', [parsed.company, tab, id]);
-    const actor = (req.query.by || '').toString();
+    const actor = await historyActor(req);
+    if (r.rows.length) {
+      await model.recordTaskHistory({
+        taskId: id, company: parsed.company, tab, action: 'DELETE', user: actor,
+        changedFields: Object.keys(model.FIELD_MAP), oldValue: model.rowToApi(r.rows[0]),
+      });
+    }
     if (r.rows.length) telegram.notifyTelegram(`🗑️ <b>Issue deleted</b> #${id} · ${telegram.tgEsc(tab)}\n${telegram.tgEsc(telegram.issueTitle(r.rows[0]).slice(0, 160))}${actor ? `\n<i>by:</i> ${telegram.tgEsc(actor)}` : ''}`);
     res.json({ ok: true });
   } catch (e) {
@@ -355,8 +398,10 @@ async function addIssueImages(req, res) {
     const r = await model.pool.query('SELECT images,approval_locked FROM issues WHERE company=$1 AND tab=$2 AND id=$3', [parsed.company, tab, id]);
     if (!r.rows.length) return res.status(404).json({ error: 'Not found' });
     if (isIssueApprovalLocked(r.rows[0])) return approvalLockedResponse(res);
-    const images = (r.rows[0].images || []).concat(req.files.map((f) => f.filename));
+    const oldImages = r.rows[0].images || [];
+    const images = oldImages.concat(req.files.map((f) => f.filename));
     await model.pool.query('UPDATE issues SET images=$1::jsonb WHERE company=$2 AND tab=$3 AND id=$4', [JSON.stringify(images), parsed.company, tab, id]);
+    await model.recordTaskHistory({ taskId: id, company: parsed.company, tab, action: 'UPDATE', user: await historyActor(req), changedFields: ['images'], oldValue: { images: oldImages }, newValue: { images } });
     res.json({ ok: true, images });
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -371,9 +416,11 @@ async function deleteIssueImage(req, res) {
     const r = await model.pool.query('SELECT images,approval_locked FROM issues WHERE company=$1 AND tab=$2 AND id=$3', [parsed.company, tab, id]);
     if (!r.rows.length) return res.status(404).json({ error: 'Not found' });
     if (isIssueApprovalLocked(r.rows[0])) return approvalLockedResponse(res);
-    const images = (r.rows[0].images || []).filter((f) => f !== req.params.filename);
+    const oldImages = r.rows[0].images || [];
+    const images = oldImages.filter((f) => f !== req.params.filename);
     try { fs.unlinkSync(path.join(UPLOADS_DIR, req.params.filename)); } catch {}
     await model.pool.query('UPDATE issues SET images=$1::jsonb WHERE company=$2 AND tab=$3 AND id=$4', [JSON.stringify(images), parsed.company, tab, id]);
+    await model.recordTaskHistory({ taskId: id, company: parsed.company, tab, action: 'UPDATE', user: await historyActor(req), changedFields: ['images'], oldValue: { images: oldImages }, newValue: { images } });
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -397,6 +444,7 @@ async function importIssues(req, res) {
     await client.query('BEGIN');
     let id = (await client.query('SELECT COALESCE(MAX(id),0) AS n FROM issues WHERE company=$1 AND tab=$2', [parsed.company, tab])).rows[0].n;
     let added = 0;
+    const actor = await historyActor(req);
     const cols = ['tab', 'id', 'company', 'part', 'priority', 'status', 'issue_en', 'issue_th', 'issue_la', 'progress', 'start_date', 'end_date', 'done_date', 'test_date', 'category', 'requester', 'dev_by', 'fixed_by', 'remark', 'images'];
     for (const row of rows) {
       id++;
@@ -423,7 +471,11 @@ async function importIssues(req, res) {
         '[]',
       ];
       const ph = vals.map((_, i) => `$${i + 1}`).join(',');
-      await client.query(`INSERT INTO issues(${cols.join(',')}) VALUES(${ph})`, vals);
+      const inserted = await client.query(`INSERT INTO issues(${cols.join(',')}) VALUES(${ph}) RETURNING *`, vals);
+      await model.recordTaskHistory({
+        taskId: id, company: parsed.company, tab, action: 'CREATE', user: actor,
+        changedFields: Object.keys(model.FIELD_MAP), newValue: model.rowToApi(inserted.rows[0]), client,
+      });
       added++;
     }
     await client.query('COMMIT');
@@ -853,6 +905,7 @@ module.exports = {
   getCredentials,
   getData,
   getIssues,
+  getTaskHistory,
   getSession,
   health,
   importIssues,
