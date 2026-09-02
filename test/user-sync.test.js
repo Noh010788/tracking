@@ -64,4 +64,5 @@ test('user management includes the synchronize popup and permission controls', (
   assert.match(html, /const payload=\{username,name,email/);
   assert.match(html, /values\.join\(', '\)/);
   assert.match(html, /setSyncFilterDefault\('status','Working'\)/);
+  assert.match(html, /application\/pdf/);
 });

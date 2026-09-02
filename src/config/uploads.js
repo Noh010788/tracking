@@ -21,9 +21,9 @@ const imgUpload = multer({
   storage: imgStorage,
   limits: { fileSize: 100 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    /image\/(jpeg|jpg|png|gif|webp)|video\/(mp4|webm|ogg|quicktime|x-msvideo)/.test(file.mimetype)
+    /image\/(jpeg|jpg|png|gif|webp)|video\/(mp4|webm|ogg|quicktime|x-msvideo)|application\/pdf/.test(file.mimetype)
       ? cb(null, true)
-      : cb(new Error('Images and videos only'));
+      : cb(new Error('Images, videos, and PDF files only'));
   },
 });
 

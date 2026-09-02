@@ -168,6 +168,8 @@ tr:hover td{background:#fafaf8}
 .media-card{border-radius:10px;overflow:hidden;border:1px solid var(--border);background:var(--surface2);position:relative}
 .media-card-thumb{width:100%;height:140px;object-fit:cover;display:block;cursor:pointer}
 .media-card-video{width:100%;height:140px;object-fit:cover;display:block;cursor:pointer;background:#0f172a}
+.media-card-file{height:140px;display:flex;align-items:center;justify-content:center;gap:8px;padding:14px;color:var(--accent);font-size:13px;font-weight:600;text-decoration:none;background:var(--surface2)}
+.media-card-file:hover{background:var(--accent-bg)}
 .media-card-footer{display:flex;align-items:center;justify-content:space-between;padding:6px 8px;background:var(--surface);border-top:1px solid var(--border)}
 .media-card-name{font-size:10px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100px}
 .media-card-del{background:none;border:none;font-size:12px;cursor:pointer;color:var(--text3);padding:1px 4px;border-radius:3px}
@@ -560,8 +562,8 @@ tr:hover td{background:#fafaf8}
       <label>Media</label>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <button type="button" class="btn btn-ghost" onclick="document.getElementById('approvalFileInput').click()">📎 Add Media</button>
-        <span class="approval-muted">Image / Video</span>
-        <input type="file" id="approvalFileInput" accept="image/*,video/*" multiple style="display:none" onchange="uploadApprovalMedia(this)">
+        <span class="approval-muted">Image / Video / PDF</span>
+        <input type="file" id="approvalFileInput" accept="image/*,video/*,application/pdf" multiple style="display:none" onchange="uploadApprovalMedia(this)">
       </div>
       <div class="media-grid" id="approvalMediaGrid"></div>
     </div>
@@ -597,9 +599,9 @@ tr:hover td{background:#fafaf8}
     <div id="addMediaBtnWrap">
       <label class="btn btn-primary btn-sm" style="cursor:pointer">
         + ເພີ່ມ ຮູບ/ວີດີໂອ
-        <input type="file" id="previewFileInput" accept="image/*,video/*" multiple style="display:none" onchange="uploadFromPreview(this)">
+        <input type="file" id="previewFileInput" accept="image/*,video/*,application/pdf" multiple style="display:none" onchange="uploadFromPreview(this)">
       </label>
-      <span style="font-size:11px;color:var(--text3);margin-left:8px">ຮູງຮັບ: jpg, png, gif, webp, mp4, webm (ສູງສຸດ 100MB)</span>
+      <span style="font-size:11px;color:var(--text3);margin-left:8px">ຮອງຮັບ: jpg, png, gif, webp, mp4, webm, pdf (ສູງສຸດ 100MB)</span>
     </div>
     <div class="media-grid" id="previewGrid"></div>
   </div>
@@ -1212,9 +1214,9 @@ function renderTable(){
     const selectDisabled=canWrite?'':' disabled';
 
     const mediaThumbs=imgs.slice(0,3).map(f=>{
-      const isVideo=/\.(mp4|webm|ogg|mov|avi)$/i.test(f);
-      const inner=isVideo?`<div class="video-thumb-icon">▶</div>`:`<img class="media-thumb" src="/uploads/${f}" loading="lazy">`;
-      return`<div class="media-thumb-wrap" onclick="openPreview(${r.id})" title="${isVideo?'Video':'Image'}: ${f}">${inner}<div class="media-overlay"><svg viewBox="0 0 20 20"><path d="M10 12a2 2 0 100-4 2 2 0 000 4z"/><path fill-rule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clip-rule="evenodd"/></svg></div></div>`;
+      const isVideo=/\.(mp4|webm|ogg|mov|avi)$/i.test(f),isPdf=/\.pdf$/i.test(f);
+      const inner=isVideo?`<div class="video-thumb-icon">▶</div>`:isPdf?`<div class="media-card-file">📄 PDF</div>`:`<img class="media-thumb" src="/uploads/${f}" loading="lazy">`;
+      return`<div class="media-thumb-wrap" onclick="openPreview(${r.id})" title="${isVideo?'Video':isPdf?'PDF':'Image'}: ${f}">${inner}<div class="media-overlay"><svg viewBox="0 0 20 20"><path d="M10 12a2 2 0 100-4 2 2 0 000 4z"/><path fill-rule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clip-rule="evenodd"/></svg></div></div>`;
     }).join('');
 
     const cell={
@@ -1646,13 +1648,15 @@ function renderApprovalMedia(row){
     return;
   }
   const saved=imgs.map(f=>{
-    const vid=isVideo(f);
+    const vid=isVideo(f),pdf=isPdf(f);
     const src='/uploads/'+f;
     const media=vid
       ?`<video class="media-card-video" src="${src}" muted onclick="openLightbox(${JSON.stringify(src)},true)"></video>`
+      :pdf
+      ?`<a class="media-card-file" href="${src}" target="_blank" rel="noopener">📄 Open PDF</a>`
       :`<img class="media-card-thumb" src="${src}" onclick="openLightbox(${JSON.stringify(src)},false)" loading="lazy">`;
     const delBtn=canEditApprovalRow(row)?`<button type="button" class="media-card-del" onclick="deleteApprovalMedia(${row.id},'${f}')">✕ ລຶບ</button>`:'';
-    return`<div class="media-card">${media}<div class="media-card-footer"><span class="media-card-name">${vid?'▶ ':'🖼 '}${esc(f.split('_').slice(2).join('_')||f)}</span>${delBtn}</div></div>`;
+    return`<div class="media-card">${media}<div class="media-card-footer"><span class="media-card-name">${vid?'▶ ':pdf?'📄 ':'🖼 '}${esc(f.split('_').slice(2).join('_')||f)}</span>${delBtn}</div></div>`;
   }).join('');
   const waiting=pending.map((f,i)=>`<div class="media-card"><div class="media-card-thumb" style="display:flex;align-items:center;justify-content:center;color:var(--text2);font-size:12px;padding:12px;text-align:center">${esc(f.name)}</div><div class="media-card-footer"><span class="media-card-name">Pending</span><button type="button" class="media-card-del" onclick="removePendingApprovalMedia(${i})">✕ ລຶບ</button></div></div>`).join('');
   grid.innerHTML=saved+waiting;
@@ -1769,6 +1773,7 @@ function openPreview(id){
 }
 
 function isVideo(f){return/\.(mp4|webm|ogg|mov|avi)$/i.test(f);}
+function isPdf(f){return/\.pdf$/i.test(f);}
 function fileExt(f){return(f.split('.').pop()||'').toUpperCase();}
 
 function renderPreviewGrid(row){
@@ -1779,15 +1784,17 @@ function renderPreviewGrid(row){
   }
   const canWrite=canWriteIssue(row);
   document.getElementById('previewGrid').innerHTML=imgs.map(f=>{
-    const vid=isVideo(f);
+    const vid=isVideo(f),pdf=isPdf(f);
     const media=vid
       ?`<video class="media-card-video" src="/uploads/${f}" muted onclick="openLightbox('/uploads/${f}',true)" title="ກົດເພື່ອຫຼິ້ນ"></video>`
+      :pdf
+      ?`<a class="media-card-file" href="/uploads/${f}" target="_blank" rel="noopener">📄 Open PDF</a>`
       :`<img class="media-card-thumb" src="/uploads/${f}" onclick="openLightbox('/uploads/${f}',false)" title="ກົດເພື່ອຂະຫຍາຍ" loading="lazy">`;
     const delBtn=canWrite?`<button class="media-card-del" onclick="deleteImg(${row.id},'${f}')">✕ ລຶບ</button>`:'';
     return`<div class="media-card">
       ${media}
       <div class="media-card-footer">
-        <span class="media-card-name">${vid?'▶ ':'🖼 '}${f.split('_').slice(2).join('_')||f}</span>
+        <span class="media-card-name">${vid?'▶ ':pdf?'📄 ':'🖼 '}${f.split('_').slice(2).join('_')||f}</span>
         ${delBtn}
       </div>
     </div>`;
