@@ -51,6 +51,7 @@ body{font-family:Arial,'Noto Sans Lao','Segoe UI',sans-serif;background:var(--bg
 
 /* Stats */
 .stats-outer{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:1.25rem}
+.tracker-sticky{position:sticky;top:48px;z-index:90;background:var(--bg);padding:0 0 1px}
 .stats-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
 .sc-title{font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:12px;display:flex;align-items:center;gap:8px}
 .sc-title::after{content:'';flex:1;height:1px;background:var(--border)}
@@ -95,11 +96,15 @@ body{font-family:Arial,'Noto Sans Lao','Segoe UI',sans-serif;background:var(--bg
 .result-info{font-size:11px;color:var(--text3);margin-left:auto}
 
 /* Table */
-.tbl-wrap{background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow-x:auto}
+.tbl-wrap{background:var(--surface);border:1px solid var(--border);overflow-x:hidden;overflow-y:auto;max-height:calc(100vh - var(--task-sticky-bottom,320px));border-radius:10px}
+.table-hscroll-top{position:fixed;left:1.5rem;right:1.5rem;bottom:0;height:18px;overflow-x:auto;overflow-y:hidden;z-index:120;background:var(--surface);border:1px solid var(--border);border-radius:6px 6px 0 0;scrollbar-width:auto;box-shadow:0 -2px 8px rgba(0,0,0,.12)}
+.table-hscroll-top[hidden]{display:none}
+.table-hscroll-spacer{height:1px}
 .task-table{width:100%;border-collapse:collapse;min-width:900px;table-layout:fixed}
 table{width:100%;border-collapse:collapse;min-width:900px}
 th{background:var(--surface2);font-size:10px;font-weight:700;color:var(--text3);padding:9px 8px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap;text-transform:uppercase;letter-spacing:.06em}
-.task-table th{position:relative}
+.task-table th{position:sticky;top:0;z-index:5}
+.task-table thead{position:relative;z-index:5}
 .task-table .col-resizer{position:absolute;top:0;right:-3px;width:7px;height:100%;cursor:col-resize;z-index:2}
 .task-table .col-resizer:hover,.task-table .col-resizer.active{background:rgba(37,99,235,.28)}
 td{padding:0;border-bottom:1px solid var(--border);vertical-align:middle}
@@ -333,6 +338,7 @@ tr:hover td{background:#fafaf8}
 <div class="main-tabs" id="mainTabs"></div>
 
 <div class="content" id="trackerView">
+  <div class="tracker-sticky" id="trackerSticky">
   <div class="stats-outer" id="statsOuter"></div>
 
   <!-- Main toolbar -->
@@ -385,8 +391,10 @@ tr:hover td{background:#fafaf8}
     <button class="btn-clear" onclick="clearDateFilters()">✕ ລ້າງ</button>
     <span class="result-info" id="resultInfo"></span>
   </div>
+  </div>
 
-  <div class="tbl-wrap"><table class="task-table"><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+  <div class="table-hscroll-top" id="tableHScrollTop" aria-label="ເລື່ອນຕາຕະລາງຊ້າຍ/ຂວາ" hidden><div class="table-hscroll-spacer" id="tableHScrollSpacer"></div></div>
+  <div class="tbl-wrap" id="taskTableWrap"><table class="task-table"><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
 </div>
 
 <div class="content view-hidden" id="approvalView">
@@ -1077,6 +1085,30 @@ let approvalRows=[];
 let approvalStatusFilters=new Set();
 let approvalPendingFiles=[];
 let currentTab='',lang='en',editingUserId=null,previewRowId=null,editingApprovalId=null,rejectingApprovalId=null;
+function syncTableHorizontalScroll(){
+  const top=document.getElementById('tableHScrollTop'),wrap=document.getElementById('taskTableWrap');
+  const table=wrap?.querySelector('table'),spacer=document.getElementById('tableHScrollSpacer');
+  if(!top||!wrap||!table||!spacer)return;
+  const overflowing=table.scrollWidth>wrap.clientWidth+1;
+  top.hidden=!overflowing;
+  spacer.style.width=`${table.scrollWidth}px`;
+  if(overflowing)top.scrollLeft=wrap.scrollLeft;
+}
+function bindTableHorizontalScroll(){
+  const top=document.getElementById('tableHScrollTop'),wrap=document.getElementById('taskTableWrap');
+  if(!top||!wrap||top.dataset.bound)return;
+  top.dataset.bound='1';
+  top.addEventListener('scroll',()=>{if(wrap.scrollLeft!==top.scrollLeft)wrap.scrollLeft=top.scrollLeft;});
+  wrap.addEventListener('scroll',()=>{if(top.scrollLeft!==wrap.scrollLeft)top.scrollLeft=wrap.scrollLeft;});
+  window.addEventListener('resize',syncTableHorizontalScroll);
+}
+function syncStickyTableHeader(){
+  const sticky=document.getElementById('trackerSticky');
+  if(!sticky)return;
+  document.documentElement.style.setProperty('--task-sticky-bottom',`${48+sticky.getBoundingClientRect().height}px`);
+}
+window.addEventListener('resize',syncStickyTableHeader);
+window.addEventListener('load',syncStickyTableHeader);
 
 // ── Category colours ──────────────────────────────────────────────────────────
 const CAT_COLS={'Change Request':['#E6F1FB','#185FA5'],'Staging Issue':['#FAEEDA','#854F0B'],'Production Issue':['#FBEAF0','#993556']};
@@ -1199,6 +1231,8 @@ function renderStats(){
 
 // ── Table ─────────────────────────────────────────────────────────────────────
 function renderTable(){
+  bindTableHorizontalScroll();
+  syncStickyTableHeader();
   ensureTab();
   updateFilters();renderStats();
   const rows=getFiltered();
@@ -1231,7 +1265,7 @@ function renderTable(){
   applyTaskColumnWidths();enableTaskColumnResize();
 
   const tb=document.getElementById('tbody');
-  if(!rows.length){tb.innerHTML=`<tr><td colspan="${visCols.length+1}"><div style="text-align:center;padding:3rem;color:var(--text3)">📋 ບໍ່ມີ issue</div></td></tr>`;return;}
+  if(!rows.length){tb.innerHTML=`<tr><td colspan="${visCols.length+1}"><div style="text-align:center;padding:3rem;color:var(--text3)">📋 ບໍ່ມີ issue</div></td></tr>`;syncTableHorizontalScroll();return;}
 
   tb.innerHTML=rows.map(r=>{
     const[pbg,pc]=getPC(r.part);
@@ -1283,6 +1317,7 @@ function renderTable(){
     const actionTd=`<td><div class="cell" style="padding:5px 4px;text-align:center">${canDelete?`<button class="del-btn" onclick="requireAuth('delete',()=>deleteIssue(${r.id}))">✕</button>`:(isIssueLocked(r)?'<span title="Read only">🔒</span>':'')}</div></td>`;
     return`<tr data-id="${r.id}">${visCols.map(k=>cell[k]).join('')}${actionTd}</tr>`;
   }).join('');
+  syncTableHorizontalScroll();
 }
 
 // Inline date cell — shows dd/mm/yyyy, clicking opens hidden date input (calendar)
@@ -2418,7 +2453,7 @@ function downloadTemplate(e){
 // ── Utils ─────────────────────────────────────────────────────────────────────
 function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(msg){const el=document.getElementById('toast');el.textContent=msg;el.style.display='block';setTimeout(()=>el.style.display='none',2400);}
-document.querySelectorAll('.modal-overlay').forEach(ov=>ov.addEventListener('click',e=>{if(e.target===ov&&ov.id!=='lightbox')ov.classList.remove('open');}));
+document.querySelectorAll('.modal-overlay').forEach(ov=>ov.addEventListener('click',e=>{if(e.target===ov&&ov.id!=='lightbox'&&ov.id!=='issueModal')ov.classList.remove('open');}));
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLightbox();});
 document.addEventListener('click',e=>{const m=document.getElementById('colMenu');if(m&&m.style.display==='block'&&!e.target.closest('.colwrap'))m.style.display='none';});
 
