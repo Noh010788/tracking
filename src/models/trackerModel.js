@@ -58,6 +58,7 @@ const FIELD_MAP = {
   devBy: 'dev_by',
   fixedBy: 'fixed_by',
   remark: 'remark',
+  link: 'link',
   images: 'images',
 };
 
@@ -81,6 +82,7 @@ function rowToApi(r) {
     devBy: r.dev_by,
     fixedBy: r.fixed_by,
     remark: r.remark,
+    link: r.link || '',
     images: r.images || [],
     approvalLocked: !!r.approval_locked,
   };
@@ -142,7 +144,7 @@ CREATE TABLE IF NOT EXISTS issues (
   progress INT NOT NULL DEFAULT 0,
   start_date TEXT DEFAULT '', end_date TEXT DEFAULT '', done_date TEXT DEFAULT '', test_date TEXT DEFAULT '',
   category TEXT DEFAULT '', requester TEXT DEFAULT '',
-  dev_by TEXT DEFAULT '', fixed_by TEXT DEFAULT '', remark TEXT DEFAULT '',
+  dev_by TEXT DEFAULT '', fixed_by TEXT DEFAULT '', remark TEXT DEFAULT '', link TEXT DEFAULT '',
   images JSONB NOT NULL DEFAULT '[]',
   approval_locked BOOLEAN NOT NULL DEFAULT FALSE,
   UNIQUE(tab, id)
@@ -276,6 +278,7 @@ async function initDb() {
     END $$;
   `);
   await pool.query("ALTER TABLE issues ADD COLUMN IF NOT EXISTS test_date TEXT DEFAULT ''");
+  await pool.query("ALTER TABLE issues ADD COLUMN IF NOT EXISTS link TEXT DEFAULT ''");
   await pool.query('ALTER TABLE issues ADD COLUMN IF NOT EXISTS progress INT NOT NULL DEFAULT 0');
   await pool.query("ALTER TABLE issues ADD COLUMN IF NOT EXISTS category TEXT DEFAULT ''");
   await pool.query("ALTER TABLE issues ADD COLUMN IF NOT EXISTS requester TEXT DEFAULT ''");

@@ -17,6 +17,7 @@
   --c-low-bg:#F0FDF4;--c-low:#166534;
 }
 *{box-sizing:border-box;margin:0;padding:0}
+html,body{overflow-x:clip}
 body{font-family:Arial,'Noto Sans Lao','Segoe UI',sans-serif;background:var(--bg);color:var(--text);font-size:13px;min-height:100vh}
 
 .topbar{background:var(--text);color:#fff;padding:0 1.5rem;display:flex;align-items:center;justify-content:space-between;height:48px;position:sticky;top:0;z-index:100}
@@ -125,6 +126,13 @@ tr:hover td{background:#fafaf8}
 .ed:focus{background:var(--surface2);outline:1px solid var(--border2)}
 .ed:empty::before{content:attr(data-ph);color:var(--text3);font-style:italic;font-size:11px}
 .ed-readonly{cursor:default;color:var(--text2)}
+.task-link-cell{display:flex;align-items:center;gap:8px;min-width:0}
+.task-link-open{display:inline-block;max-width:calc(100% - 30px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--accent);font-size:12px;text-decoration:none}
+.task-link-open:hover{text-decoration:underline}
+.task-link-edit{flex:0 0 auto;width:24px;height:24px;border:1px solid var(--border);border-radius:5px;background:var(--surface);color:var(--text2);cursor:pointer;font:inherit;font-size:12px;line-height:1}
+.task-link-edit:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
+.task-link-add{border:0;background:none;padding:3px 0;color:var(--text3);cursor:pointer;font:inherit;font-size:11px}
+.task-link-add:hover{color:var(--accent);text-decoration:underline}
 
 /* Inline date — dd/mm/yyyy text input */
 .date-inline-wrap{display:flex;align-items:center;gap:3px}
@@ -501,6 +509,7 @@ tr:hover td{background:#fafaf8}
       <div class="fr"><label>Work By</label><input type="text" id="f-devBy" placeholder="ຊື່ຜູ້ເຮັດວຽກ"></div>
       <div class="fr"><label>Confirm By</label><input type="text" id="f-fixedBy" placeholder="ຊື່ຜູ້ຢືນຢັນ"></div>
     </div>
+    <div class="fr"><label>Link</label><input type="url" id="f-link" placeholder="https://..."></div>
     <div class="fr"><label>Remark</label><input type="text" id="f-remark" placeholder="ໝາຍເຫດ..."></div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:1rem">
       <button class="btn btn-ghost" onclick="closeModal('issueModal')">ຍົກເລີກ</button>
@@ -1089,9 +1098,10 @@ function syncTableHorizontalScroll(){
   const top=document.getElementById('tableHScrollTop'),wrap=document.getElementById('taskTableWrap');
   const table=wrap?.querySelector('table'),spacer=document.getElementById('tableHScrollSpacer');
   if(!top||!wrap||!table||!spacer)return;
-  const overflowing=table.scrollWidth>wrap.clientWidth+1;
+  const contentWidth=Math.max(table.scrollWidth,wrap.scrollWidth,table.getBoundingClientRect().width);
+  const overflowing=contentWidth>wrap.clientWidth+1;
   top.hidden=!overflowing;
-  spacer.style.width=`${table.scrollWidth}px`;
+  spacer.style.width=`${contentWidth}px`;
   if(overflowing)top.scrollLeft=wrap.scrollLeft;
 }
 function bindTableHorizontalScroll(){
@@ -1101,6 +1111,11 @@ function bindTableHorizontalScroll(){
   top.addEventListener('scroll',()=>{if(wrap.scrollLeft!==top.scrollLeft)wrap.scrollLeft=top.scrollLeft;});
   wrap.addEventListener('scroll',()=>{if(top.scrollLeft!==wrap.scrollLeft)top.scrollLeft=wrap.scrollLeft;});
   window.addEventListener('resize',syncTableHorizontalScroll);
+  if(window.ResizeObserver){
+    const observer=new ResizeObserver(syncTableHorizontalScroll);
+    observer.observe(wrap.querySelector('table'));
+    wrap._horizontalScrollObserver=observer;
+  }
 }
 function syncStickyTableHeader(){
   const sticky=document.getElementById('trackerSticky');
@@ -1119,7 +1134,7 @@ const COL_DEFS=[
   {key:'no',label:'No'},{key:'company',label:'Company'},{key:'category',label:'Category'},{key:'part',label:'Part'},
   {key:'priority',label:'Priority'},{key:'status',label:'Status'},{key:'progress',label:'Progress %'},{key:'issue',label:'Issue'},
   {key:'start',label:'Start Date'},{key:'end',label:'End Date'},{key:'done',label:'Done Date'},
-  {key:'test',label:'Test Date'},{key:'requester',label:'Requester'},{key:'devBy',label:'Work By'},{key:'fixedBy',label:'Confirm By'},
+  {key:'test',label:'Test Date'},{key:'requester',label:'Requester'},{key:'devBy',label:'Work By'},{key:'fixedBy',label:'Confirm By'},{key:'link',label:'Link'},
   {key:'remark',label:'Remark'},{key:'media',label:'Media'}
 ];
 let colHidden={};
@@ -1255,6 +1270,7 @@ function renderTable(){
     requester:'<th style="width:80px">Requester</th>',
     devBy:'<th style="width:72px">Work By</th>',
     fixedBy:'<th style="width:78px">Confirm By</th>',
+    link:'<th style="width:180px">Link</th>',
     remark:'<th style="width:130px">Remark</th>',
     media:'<th style="width:72px">Media</th>'
   };
@@ -1311,6 +1327,7 @@ function renderTable(){
       requester:`<td><div class="cell"><div class="${edClass}" ${edAttr} data-ph="ຜູ້ຮ້ອງຂໍ" onblur="${canWrite?`pf(${r.id},'requester',this.innerText)`:''}">${r.requester||''}</div></div></td>`,
       devBy:`<td><div class="cell"><div class="${edClass}" ${edAttr} data-ph="ຜູ້ເຮັດວຽກ" onblur="${canWrite?`pf(${r.id},'devBy',this.innerText)`:''}">${r.devBy||''}</div></div></td>`,
       fixedBy:`<td><div class="cell"><div class="${edClass}" ${edAttr} data-ph="ຜູ້ຢືນຢັນ" onblur="${canWrite?`pf(${r.id},'fixedBy',this.innerText)`:''}">${r.fixedBy||''}</div></div></td>`,
+      link:`<td><div class="cell task-link-cell">${externalHref(r.link)?`<a class="task-link-open" href="${esc(externalHref(r.link))}" target="_blank" rel="noopener noreferrer" title="${esc(r.link)}">↗ ${esc(new URL(externalHref(r.link)).hostname)}</a>`:r.link?`<span class="task-link-open" title="Invalid URL">${esc(r.link)}</span>`:''}${canWrite?`<button class="task-link-edit" type="button" onclick="editIssueLink(${r.id})" title="${r.link?'Edit link':'Add link'}" aria-label="${r.link?'Edit link':'Add link'}">${r.link?'✎':'+'}</button>`:''}</div></td>`,
       remark:`<td><div class="cell"><div class="${edClass}" ${edAttr} data-ph="ໝາຍເຫດ..." onblur="${canWrite?`pf(${r.id},'remark',this.innerText)`:''}">${r.remark||''}</div></div></td>`,
       media:`<td><div class="cell" style="padding:5px 8px"><div class="media-cell">${mediaThumbs}${imgs.length>3?`<span style="font-size:10px;color:var(--text2);font-weight:600;padding:0 2px">+${imgs.length-3}</span>`:''}<button class="img-add-btn" onclick="openPreview(${r.id})" title="${isIssueLocked(r)?'Read only':'Media'}">${imgs.length?'🖼':'📎'}</button></div></div></td>`
     };
@@ -1318,6 +1335,7 @@ function renderTable(){
     return`<tr data-id="${r.id}">${visCols.map(k=>cell[k]).join('')}${actionTd}</tr>`;
   }).join('');
   syncTableHorizontalScroll();
+  requestAnimationFrame(syncTableHorizontalScroll);
 }
 
 // Inline date cell — shows dd/mm/yyyy, clicking opens hidden date input (calendar)
@@ -1392,7 +1410,7 @@ function getFiltered(){
     if(fcat&&(r.category||'')!==fcat)return false;
     if(fdb&&(r.devBy||'')!==fdb)return false;
     if(ffb&&(r.fixedBy||'')!==ffb)return false;
-    if(q&&![r.company,r.issueEN,r.issueTH,r.issueLA,r.remark,r.requester,r.devBy,r.fixedBy,r.category,String(r.id)].some(s=>(s||'').toLowerCase().includes(q)))return false;
+    if(q&&![r.company,r.issueEN,r.issueTH,r.issueLA,r.remark,r.requester,r.devBy,r.fixedBy,r.link,r.category,String(r.id)].some(s=>(s||'').toLowerCase().includes(q)))return false;
     if((sf||st)&&!inRange(r.start,sf,st))return false;
     if((ef||et)&&!inRange(r.end,ef,et))return false;
     return true;
@@ -1447,6 +1465,16 @@ async function pf(id,field,val){
   }
   if(['company','part','priority','status'].includes(field))renderTable();else renderStats();
 }
+async function editIssueLink(id){
+  const row=issueById(id);
+  if(!row||!canWriteIssue(row))return;
+  const value=prompt('Link (URL)',row.link||'');
+  if(value===null)return;
+  const link=value.trim();
+  if(link&&!externalHref(link)){toast('Please enter a valid http:// or https:// link');return;}
+  await pf(id,'link',link);
+  renderTable();
+}
 function changeIssueStatus(id,status){
   const row=issueById(id);
   if(row){
@@ -1483,7 +1511,7 @@ function openAddModal(){
   document.getElementById('f-priority').innerHTML=state.options.priorities.map(p=>`<option>${p}</option>`).join('');
   document.getElementById('f-status').innerHTML=state.options.statuses.map(s=>`<option>${s}</option>`).join('');
   document.getElementById('f-category').innerHTML='<option value=""></option>'+(state.options.categories||[]).map(c=>`<option>${c}</option>`).join('');
-  ['issueEN','issueTH','issueLA','requester','devBy','fixedBy','remark'].forEach(f=>document.getElementById('f-'+f).value='');
+  ['issueEN','issueTH','issueLA','requester','devBy','fixedBy','remark','link'].forEach(f=>document.getElementById('f-'+f).value='');
   applyStatusProgressToInput('f-status','f-progress');
   document.getElementById('f-start').value=isoToDmy(new Date().toISOString().slice(0,10));
   document.getElementById('f-end').value='';
@@ -1493,7 +1521,7 @@ function openAddModal(){
 }
 
 async function saveIssue(){
-  const payload={company:document.getElementById('f-company').value,part:document.getElementById('f-part').value,priority:document.getElementById('f-priority').value,status:document.getElementById('f-status').value,progress:document.getElementById('f-progress').value,issueEN:document.getElementById('f-issueEN').value.trim(),issueTH:document.getElementById('f-issueTH').value.trim(),issueLA:document.getElementById('f-issueLA').value.trim(),start:dmyToIso(document.getElementById('f-start').value),end:dmyToIso(document.getElementById('f-end').value),doneDate:dmyToIso(document.getElementById('f-doneDate').value),testDate:dmyToIso(document.getElementById('f-testDate').value),category:document.getElementById('f-category').value,requester:document.getElementById('f-requester').value.trim(),devBy:document.getElementById('f-devBy').value.trim(),fixedBy:document.getElementById('f-fixedBy').value.trim(),remark:document.getElementById('f-remark').value.trim()};
+  const payload={company:document.getElementById('f-company').value,part:document.getElementById('f-part').value,priority:document.getElementById('f-priority').value,status:document.getElementById('f-status').value,progress:document.getElementById('f-progress').value,issueEN:document.getElementById('f-issueEN').value.trim(),issueTH:document.getElementById('f-issueTH').value.trim(),issueLA:document.getElementById('f-issueLA').value.trim(),start:dmyToIso(document.getElementById('f-start').value),end:dmyToIso(document.getElementById('f-end').value),doneDate:dmyToIso(document.getElementById('f-doneDate').value),testDate:dmyToIso(document.getElementById('f-testDate').value),category:document.getElementById('f-category').value,requester:document.getElementById('f-requester').value.trim(),devBy:document.getElementById('f-devBy').value.trim(),fixedBy:document.getElementById('f-fixedBy').value.trim(),remark:document.getElementById('f-remark').value.trim(),link:document.getElementById('f-link').value.trim()};
   if(!payload.issueEN&&!payload.issueTH&&!payload.issueLA){alert('ກະລຸນາໃສ່ Task ຢ່າງໜ້ອຍ 1 ພາສາ');return;}
   const res=await fetch(`/api/issues/${encodeURIComponent(currentTab)}${actorQ()}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   const nr=await res.json();
@@ -1505,6 +1533,12 @@ async function saveIssue(){
 // ── Approval Process ──────────────────────────────────────────────────────────
 function esc(v){
   return String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+function externalHref(value){
+  try{
+    const url=new URL(String(value||''));
+    return url.protocol==='http:'||url.protocol==='https:'?url.href:'';
+  }catch{return '';}
 }
 function approvalText(key){
   if(key==='issue')return lang==='th'?'Issue (TH)':lang==='la'?'Issue (LA)':'Issue (EN)';
@@ -2446,7 +2480,7 @@ async function handleFile(file){
 }
 function downloadTemplate(e){
   e.preventDefault();
-  const ws=XLSX.utils.aoa_to_sheet([['Company','Part','Priority','Status','Progress %','Issue (EN)','Issue (TH)','Issue (LA)','Start Date','End Date','Done Date','Test Date','Category','Requester','Work By','Confirm By','Remark']]);
+  const ws=XLSX.utils.aoa_to_sheet([['Company','Part','Priority','Status','Progress %','Issue (EN)','Issue (TH)','Issue (LA)','Start Date','End Date','Done Date','Test Date','Category','Requester','Work By','Confirm By','Remark','Link']]);
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Issues');XLSX.writeFile(wb,'issue_template.xlsx');
 }
 

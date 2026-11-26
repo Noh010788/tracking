@@ -445,7 +445,7 @@ async function importIssues(req, res) {
     let id = (await client.query('SELECT COALESCE(MAX(id),0) AS n FROM issues WHERE company=$1 AND tab=$2', [parsed.company, tab])).rows[0].n;
     let added = 0;
     const actor = await historyActor(req);
-    const cols = ['tab', 'id', 'company', 'part', 'priority', 'status', 'issue_en', 'issue_th', 'issue_la', 'progress', 'start_date', 'end_date', 'done_date', 'test_date', 'category', 'requester', 'dev_by', 'fixed_by', 'remark', 'images'];
+    const cols = ['tab', 'id', 'company', 'part', 'priority', 'status', 'issue_en', 'issue_th', 'issue_la', 'progress', 'start_date', 'end_date', 'done_date', 'test_date', 'category', 'requester', 'dev_by', 'fixed_by', 'remark', 'link', 'images'];
     for (const row of rows) {
       id++;
       const vals = [
@@ -468,6 +468,7 @@ async function importIssues(req, res) {
         String(row['Work By'] || row['Dev By'] || '').trim(),
         String(row['Confirm By'] || row['Fixed By'] || '').trim(),
         String(row.Remark || '').trim(),
+        String(row.Link || row.URL || '').trim(),
         '[]',
       ];
       const ph = vals.map((_, i) => `$${i + 1}`).join(',');
