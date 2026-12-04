@@ -35,6 +35,17 @@ test('tracker UI exposes editable progress percent for incomplete tasks', () => 
   assert.match(html, /class="progress-input"/);
 });
 
+test('tracker inline date picker anchors to its cell and flips to fit the viewport', () => {
+  assert.match(html, /id="inlineDatePicker"[^>]*role="dialog"/);
+  assert.match(html, /function openInlineDatePicker\(id,field,uid\)/);
+  assert.match(html, /const rect=trigger\.getBoundingClientRect\(\)/);
+  assert.match(html, /below>=height\?rect\.bottom\+gap:above>=height\?rect\.top-height-gap/);
+  assert.match(html, /function selectInlineDate\(iso\)/);
+  assert.match(html, /selectInlineDate\(''\)/);
+  assert.match(html, /selectInlineDate\(todayInlineIso\(\)\)/);
+  assert.match(html, /onclick="openInlineDatePicker\(\$\{id\},'\$\{field\}','\$\{uid\}'\)"/);
+});
+
 test('manage options configures default progress for each status', () => {
   assert.match(html, /statusProgress/);
   assert.match(html, /status-progress-setting/);

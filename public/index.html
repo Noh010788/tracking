@@ -142,6 +142,20 @@ tr:hover td{background:#fafaf8}
 .date-text:hover{border-color:var(--border2);background:var(--surface)}
 .date-text.locked{cursor:default}
 .date-text.locked:hover{border-color:transparent;background:none}
+.inline-date-picker{position:fixed;z-index:180;width:232px;padding:9px;background:var(--surface);border:1px solid var(--border2);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);color:var(--text)}
+.inline-date-picker-head,.inline-date-picker-foot{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.inline-date-picker-head{margin-bottom:7px}
+.inline-date-picker-title{font-size:12px;font-weight:600}
+.inline-date-picker-nav,.inline-date-picker-foot button{border:0;background:none;color:var(--text2);padding:4px 6px;border-radius:4px;cursor:pointer;font:inherit;font-size:11px}
+.inline-date-picker-nav:hover,.inline-date-picker-foot button:hover{background:var(--surface2);color:var(--text)}
+.inline-date-picker-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
+.inline-date-picker-weekday{padding:4px 0;color:var(--text3);font-size:10px;font-weight:600}
+.inline-date-picker-day{height:26px;border:0;border-radius:4px;background:none;color:var(--text);cursor:pointer;font:inherit;font-size:11px}
+.inline-date-picker-day:hover{background:var(--accent-bg);color:var(--accent)}
+.inline-date-picker-day.selected{background:var(--accent);color:#fff;font-weight:700}
+.inline-date-picker-day.today:not(.selected){outline:1px solid var(--accent);outline-offset:-1px}
+.inline-date-picker-empty{height:26px}
+.inline-date-picker-foot{margin-top:7px;border-top:1px solid var(--border);padding-top:5px}
 .progress-input{width:62px;height:24px;border:1px solid var(--border2);border-radius:7px;background:var(--surface);text-align:center;font-size:12px;font-weight:700;color:var(--c-inprog);outline:none}
 .progress-input:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(37,99,235,.12)}
 .progress-input:disabled{background:var(--surface2);color:var(--text2);cursor:default}
@@ -811,6 +825,7 @@ tr:hover td{background:#fafaf8}
 </div>
 
 <div class="toast" id="toast"></div>
+<div class="inline-date-picker" id="inlineDatePicker" role="dialog" aria-label="Choose date" hidden></div>
 
 <script src="/vendor/xlsx.full.min.js"></script>
 <script>
@@ -857,6 +872,78 @@ function syncCalToText(id){
   // Trigger filter update if it's a filter input
   renderTable();
 }
+let inlineDatePickerState=null;
+function openInlineDatePicker(id,field,uid){
+  const trigger=document.getElementById(uid+'_txt');
+  const picker=document.getElementById('inlineDatePicker');
+  if(!trigger||!picker)return;
+  const iso=issueById(id)?.[field]||'';
+  const selected=iso&&/^\d{4}-\d{2}-\d{2}$/.test(iso)?new Date(`${iso}T12:00:00`):new Date();
+  inlineDatePickerState={id,field,uid,trigger,year:selected.getFullYear(),month:selected.getMonth()};
+  renderInlineDatePicker();
+  picker.hidden=false;
+  const rect=trigger.getBoundingClientRect();
+  const width=picker.offsetWidth,height=picker.offsetHeight,gap=4,pad=8;
+  const left=Math.max(pad,Math.min(rect.left,window.innerWidth-width-pad));
+  const below=window.innerHeight-rect.bottom-pad;
+  const above=rect.top-pad;
+  const top=below>=height?rect.bottom+gap:above>=height?rect.top-height-gap:Math.max(pad,window.innerHeight-height-pad);
+  picker.style.left=`${left}px`;
+  picker.style.top=`${top}px`;
+}
+function renderInlineDatePicker(){
+  const picker=document.getElementById('inlineDatePicker');
+  const state=inlineDatePickerState;
+  if(!picker||!state)return;
+  const first=new Date(state.year,state.month,1);
+  const days=new Date(state.year,state.month+1,0).getDate();
+  const selected=issueById(state.id)?.[state.field]||'';
+  const today=new Date();
+  const monthLabel=new Intl.DateTimeFormat('en',{month:'long',year:'numeric'}).format(first);
+  const cells=Array.from({length:42},(_,index)=>{
+    const day=index-first.getDay()+1;
+    if(day<1||day>days)return'<span class="inline-date-picker-empty"></span>';
+    const iso=`${state.year}-${String(state.month+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+    const classes=['inline-date-picker-day',iso===selected?'selected':'',state.year===today.getFullYear()&&state.month===today.getMonth()&&day===today.getDate()?'today':''].filter(Boolean).join(' ');
+    return`<button type="button" class="${classes}" aria-label="${iso}" onclick="selectInlineDate('${iso}')">${day}</button>`;
+  }).join('');
+  picker.innerHTML=`
+    <div class="inline-date-picker-head">
+      <button type="button" class="inline-date-picker-nav" aria-label="Previous month" onclick="shiftInlineDateMonth(-1)">‹</button>
+      <span class="inline-date-picker-title">${monthLabel}</span>
+      <button type="button" class="inline-date-picker-nav" aria-label="Next month" onclick="shiftInlineDateMonth(1)">›</button>
+    </div>
+    <div class="inline-date-picker-grid">${['Su','Mo','Tu','We','Th','Fr','Sa'].map(day=>`<span class="inline-date-picker-weekday">${day}</span>`).join('')}${cells}</div>
+    <div class="inline-date-picker-foot"><button type="button" onclick="selectInlineDate('')">Clear</button><button type="button" onclick="selectInlineDate(todayInlineIso())">Today</button></div>`;
+}
+function shiftInlineDateMonth(offset){
+  if(!inlineDatePickerState)return;
+  const date=new Date(inlineDatePickerState.year,inlineDatePickerState.month+offset,1);
+  inlineDatePickerState.year=date.getFullYear();
+  inlineDatePickerState.month=date.getMonth();
+  renderInlineDatePicker();
+}
+function todayInlineIso(){
+  const today=new Date();
+  return`${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+}
+function selectInlineDate(iso){
+  const state=inlineDatePickerState;
+  if(!state)return;
+  commitInlineDate(state.id,state.field,state.uid,iso);
+  closeInlineDatePicker();
+}
+function closeInlineDatePicker(){
+  const picker=document.getElementById('inlineDatePicker');
+  if(picker)picker.hidden=true;
+  inlineDatePickerState=null;
+}
+document.addEventListener('click',event=>{
+  const picker=document.getElementById('inlineDatePicker');
+  if(picker&&!picker.hidden&&!picker.contains(event.target)&&!event.target.closest('.date-text'))closeInlineDatePicker();
+});
+document.addEventListener('scroll',closeInlineDatePicker,true);
+window.addEventListener('resize',closeInlineDatePicker);
 function isValidDMY(s){return/^\d{2}\/\d{2}\/\d{4}$/.test(s);}
 
 // ── Auth & Permission State ─────────────────────────────────────────────────────
@@ -1360,14 +1447,11 @@ function inlineDateCell(id,field,iso){
   if(!canWriteIssue(issueById(id))){
     return`<span class="date-text locked">${display}</span>`;
   }
-  // We render a visible text + hidden real date input; clicking the text triggers the real input
   const uid=`dc_${id}_${field}`;
   return`<div class="date-inline-wrap">
     <span class="date-text" id="${uid}_txt"
-      onclick="openInlineDatePicker('${uid}')"
+      onclick="openInlineDatePicker(${id},'${field}','${uid}')"
       title="ກົດເພື່ອເລືອກ date">${display}</span>
-    <input type="date" id="${uid}" value="${iso||''}" style="position:absolute;opacity:0;pointer-events:none;width:0;height:0"
-      onchange="commitInlineDate(${id},'${field}','${uid}',this.value)">
   </div>`;
 }
 
@@ -2517,7 +2601,7 @@ function downloadTemplate(e){
 function closeModal(id){document.getElementById(id).classList.remove('open');}
 function toast(msg){const el=document.getElementById('toast');el.textContent=msg;el.style.display='block';setTimeout(()=>el.style.display='none',2400);}
 document.querySelectorAll('.modal-overlay').forEach(ov=>ov.addEventListener('click',e=>{if(e.target===ov&&ov.id!=='lightbox'&&ov.id!=='issueModal')ov.classList.remove('open');}));
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLightbox();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeInlineDatePicker();closeLightbox();}});
 document.addEventListener('click',e=>{const m=document.getElementById('colMenu');if(m&&m.style.display==='block'&&!e.target.closest('.colwrap'))m.style.display='none';});
 
 boot();
