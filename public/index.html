@@ -98,6 +98,8 @@ body{font-family:Arial,'Noto Sans Lao','Segoe UI',sans-serif;background:var(--bg
 
 /* Table */
 .tbl-wrap{background:var(--surface);border:1px solid var(--border);overflow-x:hidden;overflow-y:auto;max-height:calc(100vh - var(--task-sticky-bottom,320px));border-radius:10px}
+#taskTableWrap{max-height:none;min-height:180px}
+#trackerView.content{padding-bottom:0}
 .table-hscroll-top{position:fixed;left:1.5rem;right:1.5rem;bottom:0;height:18px;overflow-x:auto;overflow-y:hidden;z-index:120;background:var(--surface);border:1px solid var(--border);border-radius:6px 6px 0 0;scrollbar-width:auto;box-shadow:0 -2px 8px rgba(0,0,0,.12)}
 .table-hscroll-top[hidden]{display:none}
 .table-hscroll-spacer{height:1px}
@@ -1122,8 +1124,18 @@ function syncStickyTableHeader(){
   if(!sticky)return;
   document.documentElement.style.setProperty('--task-sticky-bottom',`${48+sticky.getBoundingClientRect().height}px`);
 }
+function syncTaskTableHeight(){
+  const wrap=document.getElementById('taskTableWrap');
+  if(!wrap||document.getElementById('trackerView')?.classList.contains('view-hidden'))return;
+  const bottomBar=document.getElementById('tableHScrollTop');
+  const bottomInset=bottomBar&&!bottomBar.hidden?bottomBar.getBoundingClientRect().height:0;
+  const available=window.innerHeight-wrap.getBoundingClientRect().top-bottomInset;
+  wrap.style.height=`${Math.max(180,available)}px`;
+}
 window.addEventListener('resize',syncStickyTableHeader);
+window.addEventListener('resize',syncTaskTableHeight);
 window.addEventListener('load',syncStickyTableHeader);
+window.addEventListener('load',syncTaskTableHeight);
 
 // ── Category colours ──────────────────────────────────────────────────────────
 const CAT_COLS={'Change Request':['#E6F1FB','#185FA5'],'Staging Issue':['#FAEEDA','#854F0B'],'Production Issue':['#FBEAF0','#993556']};
@@ -1335,7 +1347,11 @@ function renderTable(){
     return`<tr data-id="${r.id}">${visCols.map(k=>cell[k]).join('')}${actionTd}</tr>`;
   }).join('');
   syncTableHorizontalScroll();
-  requestAnimationFrame(syncTableHorizontalScroll);
+  requestAnimationFrame(()=>{
+    syncStickyTableHeader();
+    syncTaskTableHeight();
+    syncTableHorizontalScroll();
+  });
 }
 
 // Inline date cell — shows dd/mm/yyyy, clicking opens hidden date input (calendar)
@@ -1348,11 +1364,24 @@ function inlineDateCell(id,field,iso){
   const uid=`dc_${id}_${field}`;
   return`<div class="date-inline-wrap">
     <span class="date-text" id="${uid}_txt"
-      onclick="document.getElementById('${uid}').showPicker?document.getElementById('${uid}').showPicker():document.getElementById('${uid}').focus()"
+      onclick="openInlineDatePicker('${uid}')"
       title="ກົດເພື່ອເລືອກ date">${display}</span>
     <input type="date" id="${uid}" value="${iso||''}" style="position:absolute;opacity:0;pointer-events:none;width:0;height:0"
       onchange="commitInlineDate(${id},'${field}','${uid}',this.value)">
   </div>`;
+}
+
+function openInlineDatePicker(uid){
+  const input=document.getElementById(uid);
+  const trigger=document.getElementById(uid+'_txt');
+  if(!input||!trigger)return;
+  const rect=trigger.getBoundingClientRect();
+  const pickerAnchorTop=Math.min(rect.top,Math.max(4,window.innerHeight-340));
+  Object.assign(input.style,{
+    position:'fixed',left:`${rect.left}px`,top:`${pickerAnchorTop}px`,
+    width:'1px',height:'24px',opacity:'0',pointerEvents:'none',zIndex:'10000'
+  });
+  try{input.showPicker();}catch(e){input.focus();}
 }
 
 function commitInlineDate(id,field,uid,isoVal){
