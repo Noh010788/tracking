@@ -1441,7 +1441,7 @@ function renderTable(){
   });
 }
 
-// Inline date cell — shows dd/mm/yyyy, clicking opens hidden date input (calendar)
+// Inline date cell — shows dd/mm/yyyy and opens the page calendar.
 function inlineDateCell(id,field,iso){
   const display=fmtDate(iso)||'—';
   if(!canWriteIssue(issueById(id))){
@@ -1453,19 +1453,6 @@ function inlineDateCell(id,field,iso){
       onclick="openInlineDatePicker(${id},'${field}','${uid}')"
       title="ກົດເພື່ອເລືອກ date">${display}</span>
   </div>`;
-}
-
-function openInlineDatePicker(uid){
-  const input=document.getElementById(uid);
-  const trigger=document.getElementById(uid+'_txt');
-  if(!input||!trigger)return;
-  const rect=trigger.getBoundingClientRect();
-  const pickerAnchorTop=Math.min(rect.top,Math.max(4,window.innerHeight-340));
-  Object.assign(input.style,{
-    position:'fixed',left:`${rect.left}px`,top:`${pickerAnchorTop}px`,
-    width:'1px',height:'24px',opacity:'0',pointerEvents:'none',zIndex:'10000'
-  });
-  try{input.showPicker();}catch(e){input.focus();}
 }
 
 function commitInlineDate(id,field,uid,isoVal){

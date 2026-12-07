@@ -38,6 +38,8 @@ test('tracker UI exposes editable progress percent for incomplete tasks', () => 
 test('tracker inline date picker anchors to its cell and flips to fit the viewport', () => {
   assert.match(html, /id="inlineDatePicker"[^>]*role="dialog"/);
   assert.match(html, /function openInlineDatePicker\(id,field,uid\)/);
+  assert.equal((html.match(/function openInlineDatePicker\(/g) || []).length, 1);
+  assert.doesNotMatch(html, /function openInlineDatePicker\(uid\)/);
   assert.match(html, /const rect=trigger\.getBoundingClientRect\(\)/);
   assert.match(html, /below>=height\?rect\.bottom\+gap:above>=height\?rect\.top-height-gap/);
   assert.match(html, /function selectInlineDate\(iso\)/);
