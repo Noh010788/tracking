@@ -147,6 +147,11 @@ tr:hover td{background:#fafaf8}
 .inline-date-picker-head{margin-bottom:7px}
 .inline-date-picker-title{font-size:12px;font-weight:600}
 .inline-date-picker-nav,.inline-date-picker-foot button{border:0;background:none;color:var(--text2);padding:4px 6px;border-radius:4px;cursor:pointer;font:inherit;font-size:11px}
+.inline-date-picker-nav{width:28px;height:28px;padding:0;font-size:16px}
+.inline-date-picker-selects{display:flex;align-items:center;gap:4px}
+.inline-date-picker-selects select{height:28px;min-width:0;padding:2px 4px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);font:inherit;font-size:11px}
+.inline-date-picker-selects select:first-child{width:78px}
+.inline-date-picker-selects select:last-child{width:58px}
 .inline-date-picker-nav:hover,.inline-date-picker-foot button:hover{background:var(--surface2);color:var(--text)}
 .inline-date-picker-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
 .inline-date-picker-weekday{padding:4px 0;color:var(--text3);font-size:10px;font-weight:600}
@@ -899,7 +904,11 @@ function renderInlineDatePicker(){
   const days=new Date(state.year,state.month+1,0).getDate();
   const selected=issueById(state.id)?.[state.field]||'';
   const today=new Date();
-  const monthLabel=new Intl.DateTimeFormat('en',{month:'long',year:'numeric'}).format(first);
+  const currentYear=new Date().getFullYear();
+  const firstYear=Math.min(currentYear-10,state.year);
+  const lastYear=Math.max(currentYear+20,state.year);
+  const months=Array.from({length:12},(_,month)=>`<option value="${month}"${month===state.month?' selected':''}>${new Intl.DateTimeFormat('en',{month:'long'}).format(new Date(state.year,month,1))}</option>`).join('');
+  const years=Array.from({length:lastYear-firstYear+1},(_,index)=>firstYear+index).map(year=>`<option value="${year}"${year===state.year?' selected':''}>${year}</option>`).join('');
   const cells=Array.from({length:42},(_,index)=>{
     const day=index-first.getDay()+1;
     if(day<1||day>days)return'<span class="inline-date-picker-empty"></span>';
@@ -910,7 +919,10 @@ function renderInlineDatePicker(){
   picker.innerHTML=`
     <div class="inline-date-picker-head">
       <button type="button" class="inline-date-picker-nav" aria-label="Previous month" onclick="shiftInlineDateMonth(-1)">‹</button>
-      <span class="inline-date-picker-title">${monthLabel}</span>
+      <div class="inline-date-picker-selects">
+        <select aria-label="Month" onchange="setInlineDateMonth(this.value)">${months}</select>
+        <select aria-label="Year" onchange="setInlineDateYear(this.value)">${years}</select>
+      </div>
       <button type="button" class="inline-date-picker-nav" aria-label="Next month" onclick="shiftInlineDateMonth(1)">›</button>
     </div>
     <div class="inline-date-picker-grid">${['Su','Mo','Tu','We','Th','Fr','Sa'].map(day=>`<span class="inline-date-picker-weekday">${day}</span>`).join('')}${cells}</div>
@@ -921,6 +933,20 @@ function shiftInlineDateMonth(offset){
   const date=new Date(inlineDatePickerState.year,inlineDatePickerState.month+offset,1);
   inlineDatePickerState.year=date.getFullYear();
   inlineDatePickerState.month=date.getMonth();
+  renderInlineDatePicker();
+}
+function setInlineDateMonth(month){
+  if(!inlineDatePickerState)return;
+  const value=Number(month);
+  if(!Number.isInteger(value)||value<0||value>11)return;
+  inlineDatePickerState.month=value;
+  renderInlineDatePicker();
+}
+function setInlineDateYear(year){
+  if(!inlineDatePickerState)return;
+  const value=Number(year);
+  if(!Number.isInteger(value)||value<1)return;
+  inlineDatePickerState.year=value;
   renderInlineDatePicker();
 }
 function todayInlineIso(){

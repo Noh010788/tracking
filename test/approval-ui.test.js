@@ -43,6 +43,10 @@ test('tracker inline date picker anchors to its cell and flips to fit the viewpo
   assert.match(html, /const rect=trigger\.getBoundingClientRect\(\)/);
   assert.match(html, /below>=height\?rect\.bottom\+gap:above>=height\?rect\.top-height-gap/);
   assert.match(html, /function selectInlineDate\(iso\)/);
+  assert.match(html, /aria-label="Month" onchange="setInlineDateMonth\(this\.value\)"/);
+  assert.match(html, /aria-label="Year" onchange="setInlineDateYear\(this\.value\)"/);
+  assert.match(html, /function setInlineDateMonth\(month\)/);
+  assert.match(html, /function setInlineDateYear\(year\)/);
   assert.match(html, /selectInlineDate\(''\)/);
   assert.match(html, /selectInlineDate\(todayInlineIso\(\)\)/);
   assert.match(html, /onclick="openInlineDatePicker\(\$\{id\},'\$\{field\}','\$\{uid\}'\)"/);
